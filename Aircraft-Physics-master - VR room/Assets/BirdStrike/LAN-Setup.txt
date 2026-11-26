@@ -1,0 +1,61 @@
+Bird Strike — LAN 實作與驗證說明
+專案：C:\Github\MEVR_Final-Project\Aircraft-Physics-master - VR room
+Git 分支：feature/pc-quest-networking
+本次沒有 Commit 或 Push；原有未提交的套件、PlayerSettings、RenderTexture、Layout 及 DefaultNetworkPrefabs 修改保留。
+
+環境檢查
+- Unity 6000.0.80f1，Built-in Render Pipeline。
+- NGO 已由原專案安裝為 2.14.0，套件宣告 unity 6000.0。
+- UTP 現有 lock 版本 2.7.2；本次改為 manifest 直接依賴，沒有升降版本。
+- Input System 1.19.0，activeInputHandler=2（Both）。
+- OpenXR 1.16.1，XR Interaction Toolkit 3.0.11。
+- Android 已是 ARM64 / IL2CPP；本次加入 INTERNET、min API 29、Quest Support / Oculus Touch Profile。
+- Wi-Fi IPv4：172.18.24.58，遮罩 255.255.248.0，閘道 172.18.31.254。
+- 192.168.160.1 是 WSL 虛擬介面，不是 Quest 應填的 IP。
+- 原場景 Cessna 172，Aircraft / BirdRoot / BirdCamera / XR Origin 均保留。
+- 沒有既有 NetworkManager；DefaultNetworkPrefabs 是原本的未追蹤檔案。
+
+程式與同步方式
+- Assets/BirdStrike/Networking/NetworkConnection.cs
+- Cessna 172 新增 Bird Strike LAN 物件，Inspector 可設 hostIP、port、自動連線、重試間隔。
+- NetworkManager、UnityTransport 在 Awake 建立或重用；拒絕多重 Manager 或重複啟動。
+- Editor/Windows 自動 StartHost；Android 自動 StartClient。
+- UDP，0.0.0.0:7777 監聽；沒有 Relay / Lobby / 雲端連線服務。
+- 使用 NGO CustomMessagingManager，每秒 30 次 UnreliableSequenced 狀態快照。
+- 同步 Aircraft / BirdRoot 世界位置與旋轉、所有 AeroSurface 角度、鳥拍翅強度與相位。
+- 這是固定場景狀態同步，不是動態 Prefab Spawn 系統；新增遊戲物件須擴充快照或加入 NetworkObject。
+- Client 平滑追蹤最新位置；第一次收到直接定位。晚加入、重連會收到目前狀態。
+- Quest 關閉飛機控制、飛行物理、碰撞、鳥本地移動及桌面鳥相機。
+- Windows 保留飛行邏輯、鍵盤操作、鳥預覽和桌面畫面。
+- Windows 不自動啟動 OpenXR；Android 啟動本機 OpenXR，用 Quest GPU 渲染。
+- Android 執行時把 XR Origin 移到飛機駕駛座、Device 模式；場景原本跑道旁的 XR 物件資料未改。
+- 頭盔的頭部追蹤留在本機，不透過網路回寫。
+- 連線狀態、原因寫到 Console / Android logcat；Quest 有頭部固定的世界空間狀態文字和快照計數。
+- 超時、斷線、transport failure 之後等待 3 秒重試；不是永久失敗狀態。
+- IP/Port 可在 Inspector 設定；Windows 遊戲畫面也有設定介面。
+- Quest APK 目前沒有頭盔內可操作的 IP 輸入介面；請在 Inspector 設好後建置。
+
+如何測試
+1. 如 Unity 提示場景被外部修改，先保留你自己的未儲存內容，再載入更新後場景。必要時重新啟動 Editor，使 XR 啟動設定生效。
+2. 開 Cessna 172，選 Bird Strike LAN，確認 hostIP=172.18.24.58、port=7777。
+3. Windows 按 Play，應顯示 Host listening on 0.0.0.0:7777。
+4. 電腦和 Quest 連相同可互通的 LAN。若使用校園 Wi-Fi，AP isolation / VLAN 可能阻擋互連；相同 SSID 不保證可互通。
+5. Unity 選單 Bird Strike > Validate LAN Configuration 可檢查場景和 Android 設定。
+6. Bird Strike > Build Quest APK 建立 Development APK：Builds/BirdStrikeQuest.apk。
+7. 安裝 APK 到已啟用 Developer Mode / USB debugging 的 Quest，啟動；不使用 Link / Air Link。
+8. Quest 應顯示 Connected to Host，snapshots 數字持續增加。
+9. 電腦操控飛機、調整鳥拍翅強度，頭盔應看到相同飛機與鳥的位置及拍翅。
+10. 關閉 Host 後確認斷線、重試；重啟 Host 確認 Client 可恢復。
+11. 驗證 Host 未開時先啟動 Quest、晚加入及連續進出 Play 都不會重複啟動。
+12. 如果收不到封包，確認 Windows 防火牆允許 Unity/遊戲 UDP 7777，以及路由器允許裝置互通。這次沒有變更系統防火牆。
+
+驗證結果與限制
+- 執行時程式已以本專案 Unity / NGO / XR DLL 編譯成功，且未依賴 UNITY_EDITOR。
+- 建置/設定檢查 Editor 程式也編譯成功。
+- 檢查 scene 無重複 fileID，只有一個 LAN 元件，既有場景物件區塊完全保留。
+- 修正 AircraftPhysics.cs 無條件 using UnityEditor 的 Android 編譯問題。
+- Unity 原專案已由 Editor 開啟；批次啟動未取得檢查報告。
+- Windows 操作工具 list_windows 連續逾時，無法安全操作現有 Editor。
+- ADB daemon 啟動失敗；未確認 Quest 裝置、未建置或安裝 APK，尚未實測 UDP 端到端連線、頭盔畫面、效能或自動重連。
+- 目前不能宣稱 LAN 已在兩台實體裝置上連線成功。
+- Arduino / YOLO 均未加入。

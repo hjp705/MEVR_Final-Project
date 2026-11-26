@@ -5,6 +5,17 @@ public sealed class BirdFlapPreview : MonoBehaviour
 {
     [SerializeField, Range(0f, 1f)] private float intensity = 0.35f;
 
+    public float Intensity => intensity;
+    public float FlapPhase => flapPhase;
+    public void ApplyRemoteAnimation(float value, float phase)
+    {
+        intensity = value;
+        flapPhase = phase;
+        float angle = value > 0 ? 38f * Mathf.Sin(phase) : 0f;
+        if (leftWing != null) leftWing.localRotation = Quaternion.Euler(0, 0, -angle);
+        if (rightWing != null) rightWing.localRotation = Quaternion.Euler(0, 0, angle);
+    }
+
     private const float TurnRadius = 24f;
     private Transform leftWing;
     private Transform rightWing;
@@ -72,6 +83,7 @@ public sealed class BirdFlapPreview : MonoBehaviour
 
     private void Update()
     {
+        if (NetworkConnection.IsQuestClient) return;
         float dt = Time.deltaTime;
         flapPhase = Mathf.Repeat(flapPhase + FlapsPerSecond * 2f * Mathf.PI * dt, 2f * Mathf.PI);
         float wingAngle = intensity > 0f ? 38f * Mathf.Sin(flapPhase) : 0f;
@@ -86,6 +98,7 @@ public sealed class BirdFlapPreview : MonoBehaviour
 
     private void OnGUI()
     {
+        if (NetworkConnection.IsQuestClient) return;
         var area = new Rect(Mathf.Max(8f, Screen.width - 234f), 12f, 222f, 80f);
         GUILayout.BeginArea(area, GUI.skin.box);
         GUILayout.Label("Bird preview | Flap intensity");

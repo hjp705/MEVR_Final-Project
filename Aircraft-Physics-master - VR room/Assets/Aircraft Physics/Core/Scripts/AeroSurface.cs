@@ -11,6 +11,7 @@ public class AeroSurface : MonoBehaviour
     public float InputMultiplyer = 1;
 
     private float flapAngle;
+    public float NetworkFlapAngle => flapAngle;
 
     public void SetFlapAngle(float angle)
     {
