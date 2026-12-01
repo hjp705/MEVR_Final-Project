@@ -3572,6 +3572,8 @@ MonoBehaviour:
   Roll: 0
   Flap: 0
   displayText: {fileID: 1480701378}
+  inputMode: 1
+  arduinoInput: {fileID: 24000000002}
 --- !u!1 &2073949399
 GameObject:
   m_ObjectHideFlags: 0
@@ -4234,6 +4236,95 @@ MonoBehaviour:
   retryDelay: 3
   connectionTimeout: 12
   autoConnect: 1
+--- !u!1 &23000000000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 23000000001}
+  - component: {fileID: 23000000002}
+  m_Layer: 0
+  m_Name: Comfort Environment and HUD
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &23000000001
+Transform:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 23000000000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!114 &23000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 23000000000}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: bb635f4e70dc452997a6b6f2a38550c8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  useOpenSea: 1
+  smoothDesktopCamera: 1
+--- !u!1 &24000000000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 24000000001}
+  - component: {fileID: 24000000002}
+  m_Layer: 0
+  m_Name: FlightInputManager
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &24000000001
+Transform:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 24000000000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!114 &24000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 24000000000}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d22797e7f45941ee9b55ab7e7142a9ad, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  comPort: COM8
+  baudRate: 115200
+  dataTimeout: 0.3
+  leftX:
+    centerValue: 512
+    deadZone: 0.1
+    invert: 0
+  leftY:
+    centerValue: 512
+    deadZone: 0.1
+    invert: 0
+  rightX:
+    centerValue: 512
+    deadZone: 0.1
+    invert: 0
+  rightY:
+    centerValue: 512
+    deadZone: 0.1
+    invert: 0
+  throttleRate: 0.25
+  showDebugUI: 1
+  expandDebugUI: 0
+  flightController: {fileID: 2066979582}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -4251,3 +4342,5 @@ SceneRoots:
   - {fileID: 21000000006}
   - {fileID: 21000000011}
   - {fileID: 22000000001}
+  - {fileID: 23000000001}
+  - {fileID: 24000000001}

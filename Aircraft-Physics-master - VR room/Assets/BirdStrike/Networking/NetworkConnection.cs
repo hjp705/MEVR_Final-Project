@@ -250,7 +250,7 @@ public sealed class NetworkConnection : MonoBehaviour
     }
     private void OnGUI()
     {
-        if (IsQuestClient) return;
+        if (IsQuestClient || (FlightComfortUI.Instance != null && !FlightComfortUI.Instance.ShowNetworkDetails)) return;
         GUILayout.BeginArea(new Rect(10, 100, 440, 165), GUI.skin.box);
         GUILayout.Label("Bird Strike LAN | Windows Host | " + Status);
         GUILayout.Label("Quest must use this PC's Wi-Fi IPv4 (not 0.0.0.0)");
