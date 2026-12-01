@@ -10,6 +10,7 @@ public sealed class BirdDesktopView : MonoBehaviour
 
     private GameViewRenderMode previousMode;
     private bool mirrorOverridden;
+    private bool initialized;
 
     private void LateUpdate()
     {
@@ -28,8 +29,14 @@ public sealed class BirdDesktopView : MonoBehaviour
         if (target == null)
             return;
 
-        transform.position = target.position + target.rotation * offset;
-        transform.LookAt(target.position + target.rotation * lookOffset, Vector3.up);
+        var goal = target.position + target.rotation * offset;
+        var look = target.position + target.rotation * lookOffset;
+        bool smooth = FlightComfortUI.Instance != null && FlightComfortUI.Instance.smoothDesktopCamera;
+        float t = initialized && smooth ? 1f - Mathf.Exp(-5f * Time.deltaTime) : 1f;
+        transform.position = Vector3.Lerp(transform.position, goal, t);
+        var rotation = Quaternion.LookRotation(look - transform.position, Vector3.up);
+        transform.rotation = Quaternion.Slerp(transform.rotation, rotation, t);
+        initialized = true;
     }
 
     private void OnDisable()
