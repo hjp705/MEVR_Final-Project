@@ -6,7 +6,7 @@ public class AircraftPhysics : MonoBehaviour
 {
     const float PREDICTION_TIMESTEP_FRACTION = 0.5f;
 
-    [SerializeField] 
+    [SerializeField, InspectorName("Maximum Engine Thrust (N)"), Min(0f)]
     float thrust = 0;
     [SerializeField] 
     List<AeroSurface> aerodynamicSurfaces = null;

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
+[DefaultExecutionOrder(-100)]
 public class AirplaneController : MonoBehaviour
 {
     public enum InputMode { Keyboard, Arduino }
@@ -9,6 +9,13 @@ public class AirplaneController : MonoBehaviour
     public InputMode inputMode = InputMode.Keyboard;
     public ArduinoFlightInput arduinoInput;
     public float Throttle => thrustPercent;
+    public float AppliedThrottle { get; private set; }
+    public float ThrottleInput { get; private set; }
+
+    public Vector4 ControlTelemetry { get; private set; }
+    public Vector4 FlightTelemetry => new Vector4(appliedYaw, rb.linearVelocity.magnitude, rb.position.y,
+        inputMode == InputMode.Keyboard ? 0 : arduinoInput != null && arduinoInput.IsConnected ? 2 : 1);
+
     private bool HasControlAuthority
     {
         get
@@ -38,11 +45,9 @@ public class AirplaneController : MonoBehaviour
     public float Roll;
     [Range(0, 1)]
     public float Flap;
-    [SerializeField]
-    Text displayText = null;
-
     float thrustPercent;
     float brakesTorque;
+    float appliedYaw;
 
     AircraftPhysics aircraftPhysics;
     Rigidbody rb;
@@ -68,12 +73,13 @@ public class AirplaneController : MonoBehaviour
             Pitch = arduinoInput != null && arduinoInput.IsConnected ? arduinoInput.Pitch : 0;
             Roll = arduinoInput != null && arduinoInput.IsConnected ? arduinoInput.Roll : 0;
             Yaw = arduinoInput != null && arduinoInput.IsConnected ? arduinoInput.Yaw : 0;
-            float change = arduinoInput != null && arduinoInput.IsConnected ? arduinoInput.ThrottleInput : 0;
+            ThrottleInput = arduinoInput != null && arduinoInput.IsConnected ? arduinoInput.ThrottleInput : 0;
             float rate = arduinoInput != null ? arduinoInput.throttleRate : 0;
-            thrustPercent = FlightRcProtocol.IntegrateThrottle(thrustPercent, change, rate, Time.deltaTime);
+            thrustPercent = FlightRcProtocol.IntegrateThrottle(thrustPercent, ThrottleInput, rate, Time.deltaTime);
         }
         else
         {
+            ThrottleInput = 0;
             Pitch = Input.GetAxis("Vertical");
             Roll = Input.GetAxis("Horizontal");
             Yaw = Input.GetAxis("Yaw");
@@ -85,18 +91,16 @@ public class AirplaneController : MonoBehaviour
                 brakesTorque = brakesTorque > 0 ? 0 : 100f;
         }
 
-        if (displayText == null) return;
-        displayText.text = "V: " + ((int)rb.linearVelocity.magnitude).ToString("D3") + " m/s\n";
-        displayText.text += "A: " + ((int)transform.position.y).ToString("D4") + " m\n";
-        displayText.text += "T: " + (int)(thrustPercent * 100) + "%\n";
-        displayText.text += brakesTorque > 0 ? "B: ON" : "B: OFF";
     }
 
     private void FixedUpdate()
     {
         if (!HasControlAuthority) return;
         SetControlSurfecesAngles(Pitch, Roll, Yaw, Flap);
-        aircraftPhysics.SetThrustPercent(thrustPercent);
+        AppliedThrottle = thrustPercent;
+        ControlTelemetry = new Vector4(AppliedThrottle, ThrottleInput, Pitch, Roll);
+        appliedYaw = Yaw;
+        aircraftPhysics.SetThrustPercent(AppliedThrottle);
         foreach (var wheel in wheels)
         {
             wheel.brakeTorque = brakesTorque;

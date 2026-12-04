@@ -1,0 +1,4 @@
+Asphalt 02 by Rob Tuytel / Poly Haven
+https://polyhaven.com/a/asphalt_02
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+Used as the base color, normal and roughness maps for the simulated carrier flight deck.

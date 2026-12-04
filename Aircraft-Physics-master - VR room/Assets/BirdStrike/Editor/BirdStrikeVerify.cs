@@ -11,7 +11,7 @@ public static class BirdStrikeVerify
     {
         if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
             throw new OperationCanceledException("Cancelled to preserve unsaved scenes");
-        EditorSceneManager.OpenScene("Assets/Aircraft Physics/Example/Scenes/Cessna 172.unity");
+        EditorSceneManager.OpenScene("Assets/Aircraft Physics/Example/Scenes/Cessna 172 - Marine.unity");
         var connections = UnityEngine.Object.FindObjectsByType<NetworkConnection>(FindObjectsSortMode.None);
         if (connections.Length != 1 || connections[0].port != 7777) throw new Exception("Expected one LAN connection on 7777");
         if (GameObject.Find("Aircraft") == null || GameObject.Find("BirdRoot") == null) throw new Exception("Missing synchronized roots");
@@ -24,7 +24,7 @@ public static class BirdStrikeVerify
     {
         Check();
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-            scenes = new[] {"Assets/Aircraft Physics/Example/Scenes/Cessna 172.unity"},
+            scenes = new[] {"Assets/Aircraft Physics/Example/Scenes/Cessna 172 - Marine.unity"},
             locationPathName = Environment.GetEnvironmentVariable("BIRDSTRIKE_APK_PATH") ?? "Builds/BirdStrikeQuest.apk",
             target = BuildTarget.Android,
             options = BuildOptions.Development
