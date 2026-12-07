@@ -1148,7 +1148,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a0431b52aeb51da40bebd110c5a6080e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  baseFlapIntensity: 0.35
 --- !u!1 &909357080
 GameObject:
   m_ObjectHideFlags: 0
@@ -2854,6 +2853,127 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1722032379}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1741952621
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 21000000005}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d9477ebd32b02349b1c137186cacec4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  receiver: {fileID: 0}
+  tracker: {fileID: 0}
+  gesture: {fileID: 0}
+  visible: 1
+  previewSize: {x: 320, y: 240}
+--- !u!114 &1741952622
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 21000000005}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bff079950a498b04fbf4ffdc93fe24f6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  receiver: {fileID: 0}
+  mirror: 1
+  confMin: 0.4
+  frameMargin: 0.02
+  useOffscreenExtrapolation: 1
+  extrapMinConf: 0.2
+  extrapRange: 0.5
+  holdTime: 0.3
+  reconstructTime: 2
+  personLostTime: 0.7
+  minCutoff: 1.6
+  beta: 8
+--- !u!114 &1741952623
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 21000000005}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c8d12a33a684e94d8a11b3a20197e23, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  port: 5005
+  localOnly: 1
+--- !u!114 &1741952624
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 21000000005}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 949369ea5bd44ad48902fe14a1a26d5d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  tracker: {fileID: 0}
+  maxBankDeg: 18
+  bankDeadzone: 0.08
+  headDegPerShoulderWidth: 35
+  pitchRange: 0.35
+  pitchDeadzone: 0.15
+  flapAmplitude: 0.8
+  flapMinSpeed: 1.5
+  flapRearm: 0.4
+  flapPeakDecay: 1.5
+  flapCooldown: 0.22
+  dashWindow: 0.6
+  dashStartDeg: 180
+  dashFullDeg: 400
+  smoothing: 10
+  autoCalibrate: 1
+  calibrateCountdown: 3
+  calibrateSampleTime: 1.2
+  keyboardFallback: 1
+--- !u!114 &1741952625
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 21000000005}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f04f156c4abb5f248ac90d4a56b22f03, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  input: {fileID: 0}
+  visual: {fileID: 0}
+  cruiseSpeed: 9
+  dashSpeedMultiplier: 2.5
+  diveSpeedBonus: 0.3
+  maxTurnRateDeg: 75
+  flapLift: 6
+  gravity: 9
+  glideSinkFactor: 0.2
+  diveAcceleration: 14
+  pullUpAcceleration: 4
+  maxRiseSpeed: 9
+  maxFallSpeed: 14
+  minAltitude: 1
+  maxAltitude: 60
+  maxRollDeg: 40
+  maxPitchDeg: 35
+  visualSmoothing: 8
+  animator: {fileID: 0}
+  flapTrigger: Flap
+  onFlap:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &1805377714
 GameObject:
   m_ObjectHideFlags: 0
@@ -3978,6 +4098,11 @@ GameObject:
   - component: {fileID: 21000000008}
   - component: {fileID: 794513694}
   - component: {fileID: 21000000009}
+  - component: {fileID: 1741952625}
+  - component: {fileID: 1741952624}
+  - component: {fileID: 1741952623}
+  - component: {fileID: 1741952622}
+  - component: {fileID: 1741952621}
   m_Layer: 0
   m_Name: BirdRoot
   m_TagString: Untagged
@@ -4062,17 +4187,12 @@ MonoBehaviour:
   m_GameObject: {fileID: 21000000005}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a1a3706b672083d4e8081384cbac8b0d, type: 3}
+  m_Script: {fileID: 11500000, guid: 20310933f2a78ec4cabfe29139859074, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  listenPort: 5005
-  invertTurn: 1
-  baseSpeed: 12
-  turnSpeed: 65
-  pitchSpeed: 45
-  maxPitchAngle: 50
-  bankAngle: 35
-  smoothFactor: 8
+  baseFlapSpeed: 2.5
+  maxWingAngle: 35
+  hideHostMeshRenderer: 1
 --- !u!1 &21000000010
 GameObject:
   m_ObjectHideFlags: 0

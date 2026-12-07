@@ -8,9 +8,12 @@ using UnityEngine;
 [Serializable]
 public class PoseControlData
 {
-    public float turn;   // -1 (左轉) ~ +1 (右轉)
-    public float pitch;  // -1 (俯衝) ~ +1 (爬升)
-    public float boost;  // 1.0 (滑翔) ~ 2.0 (拍翅/俯衝加速)
+    public bool is_locked;      // 是否已完成「張開 -> 抱胸」兩次解鎖
+    public float turn;
+    public float pitch;
+    public float target_speed;
+    public float flap_hz;
+    public bool is_hugging;
 }
 
 public class BirdPoseController : MonoBehaviour
@@ -18,33 +21,53 @@ public class BirdPoseController : MonoBehaviour
     [Header("UDP 網路接收設定")]
     public int listenPort = 5005;
 
-    [Header("小鳥飛行參數")]
-    public bool invertTurn = true;         // 勾選以反轉左右方向
-    public float baseSpeed = 12f;          // 基礎滑翔速度
-    public float turnSpeed = 65f;          // 左右轉向角速度 (度/秒)
-    public float pitchSpeed = 45f;         // 上下俯仰角速度 (度/秒)
-    public float maxPitchAngle = 50f;      // 最大爬升/俯衝限制角度
-    public float bankAngle = 35f;          // 轉彎時身體側傾 (Roll) 視覺角度
-    public float smoothFactor = 8f;        // 數值平滑插值速度
+    [Header("小鳥飛行與漸進加減速設定")]
+    public bool invertTurn = true;
+    public float baseSpeed = 12f;           // 基礎巡航速度
+    public float accelerationRate = 1.8f;   // 漸進加速率（每秒）
+    public float decelerationRate = 1.0f;   // 漸進減速率（空氣阻力回落）
+    public float turnSpeed = 55f;
+    public float pitchResponseSpeed = 3.5f;
+    public float maxClimbAngle = 18f;       // 向上仰起最大角度
+    public float maxDiveAngle = 20f;        // 向下俯衝最大角度
+    public float bankAngle = 28f;
+    public float smoothFactor = 8f;
+
+    [Header("高度防穿地設定")]
+    public float startAltitude = 25f;
+    public float minAltitude = 2.0f;
 
     private UdpClient udpClient;
     private Thread receiveThread;
     private volatile bool isRunning = false;
 
-    // 執行緒共享的最新控制數值
+    // 預設 false：抱兩次解鎖前停在原地待機
+    private volatile bool isUnlocked = false;
     private float targetTurn = 0f;
     private float targetPitch = 0f;
-    private float targetBoost = 1f;
+    private float targetSpeedMult = 1f;
+    private float receivedFlapHz = 0f;
+    private bool receivedIsHugging = false;
 
-    // 平滑後的當前控制狀態
     private float currentTurn = 0f;
     private float currentPitch = 0f;
-    private float currentBoost = 1f;
+    private float currentSpeedMult = 0f;    // 從 0 開始漸進加速起飛
     private float currentPitchAngle = 0f;
     private float currentYawAngle = 0f;
 
+    private BirdVisualModel visualModel;
+
     void Start()
     {
+        visualModel = GetComponent<BirdVisualModel>();
+
+        Vector3 pos = transform.position;
+        if (pos.y < startAltitude)
+        {
+            pos.y = startAltitude;
+            transform.position = pos;
+        }
+
         currentYawAngle = transform.eulerAngles.y;
         StartUDPListener();
     }
@@ -58,7 +81,6 @@ public class BirdPoseController : MonoBehaviour
             receiveThread = new Thread(ReceiveDataLoop);
             receiveThread.IsBackground = true;
             receiveThread.Start();
-            Debug.Log($"[BirdPose] 正在監聽 UDP Port {listenPort}...");
         }
         catch (Exception e)
         {
@@ -78,15 +100,15 @@ public class BirdPoseController : MonoBehaviour
                 PoseControlData parsed = JsonUtility.FromJson<PoseControlData>(json);
                 if (parsed != null)
                 {
+                    isUnlocked = parsed.is_locked;
                     targetTurn = parsed.turn;
                     targetPitch = parsed.pitch;
-                    targetBoost = parsed.boost;
+                    targetSpeedMult = parsed.target_speed > 0f ? parsed.target_speed : 1f;
+                    receivedFlapHz = parsed.flap_hz;
+                    receivedIsHugging = parsed.is_hugging;
                 }
             }
-            catch (SocketException)
-            {
-                // 關閉 UdpClient 時會觸發，正常結束迴圈
-            }
+            catch (SocketException) { }
             catch (Exception e)
             {
                 Debug.LogWarning($"[BirdPose] 封包解析異常: {e.Message}");
@@ -96,35 +118,60 @@ public class BirdPoseController : MonoBehaviour
 
     void Update()
     {
-        // 1. 將 30 FPS 的攝影機推論數值平滑插值至遊戲幀率
-        float t = Time.deltaTime * smoothFactor;
-        currentTurn = Mathf.Lerp(currentTurn, targetTurn, t);
-        currentPitch = Mathf.Lerp(currentPitch, targetPitch, t);
-        currentBoost = Mathf.Lerp(currentBoost, targetBoost, t);
+        float dt = Time.deltaTime;
 
-        // 2. 計算偏航 (Yaw) 與俯仰 (Pitch) 角度
-        currentYawAngle += currentTurn * turnSpeed * Time.deltaTime;
-        currentPitchAngle -= currentPitch * pitchSpeed * Time.deltaTime;
-        currentPitchAngle = Mathf.Clamp(currentPitchAngle, -maxPitchAngle, maxPitchAngle);
-
-        // 沒做上下動作時，俯仰角緩慢回正水平
-        if (Mathf.Abs(currentPitch) < 0.05f)
+        // 1. 尚未「張開 -> 抱胸」兩次解鎖前：停在原地輕拍翅膀待機，不往前飛
+        if (!isUnlocked)
         {
-            currentPitchAngle = Mathf.Lerp(currentPitchAngle, 0f, Time.deltaTime * 1.5f);
+            currentSpeedMult = 0f;
+            if (visualModel != null)
+            {
+                visualModel.UpdateWingState(0.8f, 0f, false);
+            }
+            return;
         }
 
-        // 3. 轉彎時加入自然的翅膀側傾 (Roll) 視覺效果
+        // 2. 已解鎖：漸進加速 / 漸進減速（解鎖瞬間從 0 漸漸加速起飛）
+        float rate = (targetSpeedMult > currentSpeedMult) ? accelerationRate : decelerationRate;
+        currentSpeedMult = Mathf.MoveTowards(currentSpeedMult, targetSpeedMult, rate * dt);
+
+        float t = dt * smoothFactor;
+        float rawTurn = invertTurn ? -targetTurn : targetTurn;
+        currentTurn = Mathf.Lerp(currentTurn, rawTurn, t);
+        currentPitch = Mathf.Lerp(currentPitch, targetPitch, t);
+
+        // 3. 計算偏航與俯仰角
+        currentYawAngle += currentTurn * turnSpeed * dt;
+
+        float desiredPitchAngle = 0f;
+        if (currentPitch > 0.05f)
+            desiredPitchAngle = -currentPitch * maxClimbAngle;
+        else if (currentPitch < -0.05f)
+            desiredPitchAngle = -currentPitch * maxDiveAngle;
+
+        currentPitchAngle = Mathf.Lerp(currentPitchAngle, desiredPitchAngle, dt * pitchResponseSpeed);
+
         float targetRoll = -currentTurn * bankAngle;
         transform.rotation = Quaternion.Euler(currentPitchAngle, currentYawAngle, targetRoll);
 
-        // 4. 沿著小鳥正前方移動
-        float finalSpeed = baseSpeed * currentBoost;
-        transform.position += transform.forward * finalSpeed * Time.deltaTime;
+        // 4. 沿著正前方移動
+        float finalSpeed = baseSpeed * currentSpeedMult;
+        transform.position += transform.forward * finalSpeed * dt;
 
-        // 5. 連動翅膀拍打速度
-        // 在 BirdPoseController.cs 的 Update() 結尾加入：
-        var visual = GetComponent<BirdVisualModel>();
-        if (visual != null) visual.SetBoostMultiplier(currentBoost);
+        // 5. 最低高度防穿地
+        if (transform.position.y < minAltitude)
+        {
+            Vector3 clampedPos = transform.position;
+            clampedPos.y = minAltitude;
+            transform.position = clampedPos;
+            if (currentPitchAngle > 0f) currentPitchAngle = 0f;
+        }
+
+        // 6. 呼叫 BirdVisualModel 更新翅膀拍打頻率與抱胸收翅動畫
+        if (visualModel != null)
+        {
+            visualModel.UpdateWingState(currentSpeedMult, receivedFlapHz, receivedIsHugging);
+        }
     }
 
     void OnDestroy()

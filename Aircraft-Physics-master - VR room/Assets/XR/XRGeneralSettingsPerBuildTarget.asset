@@ -15,8 +15,7 @@ MonoBehaviour:
   m_RequiresSettingsUpdate: 0
   m_AutomaticLoading: 0
   m_AutomaticRunning: 0
-  m_Loaders:
-  - {fileID: 11400000, guid: dc144ef740171c6468b93526b2b15823, type: 2}
+  m_Loaders: []
 --- !u!114 &-5109611986760789515
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -64,6 +63,38 @@ MonoBehaviour:
     settings: {fileID: -448988259797855007}
   - buildTarget: 7
     settings: {fileID: -5109611986760789515}
+  - buildTarget: 13
+    settings: {fileID: 7296045627030110269}
+--- !u!114 &4469823900844816674
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4c3631f5e58749a59194e0cf6baf6d5, type: 3}
+  m_Name: WebGL Providers
+  m_EditorClassIdentifier: 
+  m_RequiresSettingsUpdate: 0
+  m_AutomaticLoading: 0
+  m_AutomaticRunning: 0
+  m_Loaders: []
+--- !u!114 &7296045627030110269
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d236b7d11115f2143951f1e14045df39, type: 3}
+  m_Name: WebGL Settings
+  m_EditorClassIdentifier: 
+  m_Manager: {fileID: 4469823900844816674}
+  m_InitManagerOnStart: 1
 --- !u!114 &9106414115050283098
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -79,5 +110,4 @@ MonoBehaviour:
   m_RequiresSettingsUpdate: 0
   m_AutomaticLoading: 0
   m_AutomaticRunning: 0
-  m_Loaders:
-  - {fileID: 11400000, guid: dc144ef740171c6468b93526b2b15823, type: 2}
+  m_Loaders: []

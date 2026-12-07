@@ -3,19 +3,19 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class BirdVisualModel : MonoBehaviour
 {
-    [SerializeField, Range(0f, 1f)] private float baseFlapIntensity = 0.35f;
+    [Header("翅膀動態參數")]
+    public float baseFlapHz = 1.8f;      // 平飛基礎拍翅頻率 (次/秒)
+    public float maxFlapAngle = 38f;     // 最大拍翅上下擺幅 (度)
 
     private Transform leftWing;
     private Transform rightWing;
     private float flapPhase;
-    private float currentBoost = 1f;
+    private float currentFlapHz;
+    private float tuckBlend = 0f;        // 0 = 展翅拍打, 1 = 抱胸收翅俯衝
     private Material previewMaterial;
-
-    private float FlapsPerSecond => 3.5f * baseFlapIntensity * currentBoost;
 
     private void Awake()
     {
-        // 隱藏原本用來佔位的灰白色方塊
         var rootRenderer = GetComponent<Renderer>();
         if (rootRenderer != null) rootRenderer.enabled = false;
 
@@ -34,6 +34,8 @@ public sealed class BirdVisualModel : MonoBehaviour
         tail.localRotation = Quaternion.Euler(-10f, 0, 0);
         leftWing = Wing("Left Wing", -1, teal, yellow);
         rightWing = Wing("Right Wing", 1, teal, yellow);
+
+        currentFlapHz = baseFlapHz;
     }
 
     private Transform Wing(string name, int side, Color baseColor, Color tipColor)
@@ -69,19 +71,31 @@ public sealed class BirdVisualModel : MonoBehaviour
         return part.transform;
     }
 
-    public void SetBoostMultiplier(float boost)
+    /// <summary>
+    /// 由 BirdPoseController 每幀呼叫，更新翅膀拍打頻率與收翅俯衝姿態
+    /// </summary>
+    public void UpdateWingState(float speedMult, float userFlapHz, bool isHugging)
     {
-        currentBoost = boost;
-    }
-
-    private void Update()
-    {
-        // 只保留翅膀拍打動畫，不再自己繞圈圈移動
         float dt = Time.deltaTime;
-        flapPhase = Mathf.Repeat(flapPhase + FlapsPerSecond * 2f * Mathf.PI * dt, 2f * Mathf.PI);
-        float wingAngle = 38f * Mathf.Sin(flapPhase);
-        leftWing.localRotation = Quaternion.Euler(0, 0, -wingAngle);
-        rightWing.localRotation = Quaternion.Euler(0, 0, wingAngle);
+
+        // 1. 目標拍翅頻率：若正在主動揮手則同步揮手頻率，否則隨飛行速度自動加減速拍打
+        float targetHz = (userFlapHz > 1.0f && !isHugging)
+            ? userFlapHz * 1.15f
+            : baseFlapHz * Mathf.Pow(speedMult, 1.25f);
+
+        currentFlapHz = Mathf.Lerp(currentFlapHz, targetHz, dt * 5f);
+        flapPhase = Mathf.Repeat(flapPhase + currentFlapHz * 2f * Mathf.PI * dt, 2f * Mathf.PI);
+
+        // 2. 抱胸俯衝時平滑收攏翅膀向後貼齊身體
+        float targetTuck = isHugging ? 1f : 0f;
+        tuckBlend = Mathf.Lerp(tuckBlend, targetTuck, dt * 8f);
+
+        float flapAngle = maxFlapAngle * Mathf.Sin(flapPhase) * (1f - tuckBlend);
+        float sweepBackY = 55f * tuckBlend;   // 收翅時翅膀往後折 55 度
+        float tuckDownZ = 18f * tuckBlend;    // 收翅時微微向下貼緊
+
+        leftWing.localRotation = Quaternion.Euler(0f, -sweepBackY, -flapAngle + tuckDownZ);
+        rightWing.localRotation = Quaternion.Euler(0f, sweepBackY, flapAngle - tuckDownZ);
     }
 
     private void OnDestroy()
