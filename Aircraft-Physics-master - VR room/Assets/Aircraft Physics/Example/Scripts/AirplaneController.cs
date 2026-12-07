@@ -58,11 +58,23 @@ public class AirplaneController : MonoBehaviour
         rb = GetComponent<Rigidbody>();
     }
 
+    private bool flightHeld;
+
+    public void SetFlightHeld(bool held)
+    {
+        flightHeld = held;
+        if (!held) return;
+        Pitch = Roll = Yaw = Flap = appliedYaw = ThrottleInput = thrustPercent = AppliedThrottle = brakesTorque = 0;
+        ControlTelemetry = default;
+        SetControlSurfecesAngles(0, 0, 0, 0);
+        aircraftPhysics.SetThrustPercent(0);
+    }
+
     private void Update()
     {
         bool arduino = inputMode == InputMode.Arduino;
         if (arduinoInput != null) arduinoInput.SetReading(arduino && HasControlAuthority);
-        if (!HasControlAuthority)
+        if (!HasControlAuthority || flightHeld)
         {
             Pitch = Roll = Yaw = 0;
             return;
@@ -95,7 +107,7 @@ public class AirplaneController : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (!HasControlAuthority) return;
+        if (!HasControlAuthority || flightHeld) return;
         SetControlSurfecesAngles(Pitch, Roll, Yaw, Flap);
         AppliedThrottle = thrustPercent;
         ControlTelemetry = new Vector4(AppliedThrottle, ThrottleInput, Pitch, Roll);

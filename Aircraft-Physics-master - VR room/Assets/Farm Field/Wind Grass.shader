@@ -37,9 +37,9 @@ Shader "Farm Field/Wind Grass"
                 float3 world = mul(unity_ObjectToWorld, input.vertex).xyz;
                 float wave = 0.56 * sin(_Time.y * 2.3 - world.x * 0.22 - world.z * 0.14);
                 wave += 0.26 * sin(_Time.y * 3.1 - world.z * 0.6 + world.x * 0.13);
-                input.vertex.xz += float2(0.91, 0.43) * input.color.a * _Wind * (0.42 + wave);
+                input.vertex.xz += float2(0.91, 0.43) * input.color.a * input.color.a * _Wind * (0.42 + wave);
                 output.position = UnityObjectToClipPos(input.vertex);
-                output.color = input.color.rgb * (0.93 + 0.08 * wave);
+                output.color = input.color.rgb * (0.87 + 0.05 * wave);
                 UNITY_TRANSFER_FOG(output, output.position);
                 return output;
             }

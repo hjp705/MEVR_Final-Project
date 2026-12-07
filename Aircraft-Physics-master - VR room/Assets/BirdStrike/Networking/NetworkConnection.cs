@@ -31,6 +31,12 @@ public sealed class NetworkConnection : MonoBehaviour
     public bool ConnectedToPeer => manager != null && (IsQuestClient
         ? manager.IsConnectedClient : manager.IsServer && manager.ConnectedClientsIds.Count > 1);
 
+    public bool HasRemoteFarmState => HasRemoteTelemetry && receivedFarmState;
+    public FarmFlightSession.Phase RemoteFarmPhase { get; private set; }
+    public byte RemoteFarmReady { get; private set; }
+    public int RemoteFarmViewRevision { get; private set; }
+    private int remoteSpawnRevision;
+    private bool receivedFarmState;
     private float lastSnapshot = float.NegativeInfinity;
     private float lastPoseSnapshot = float.NegativeInfinity;
 
@@ -175,7 +181,7 @@ public sealed class NetworkConnection : MonoBehaviour
         if (manager == null || attempt || manager.IsListening || manager.ShutdownInProgress) return;
         if (!IPAddress.TryParse(hostIP, out var address) || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
         { SetStatus("Enter a valid IPv4 address"); nextAttempt = Time.unscaledTime + retryDelay; return; }
-        attempt = true; received = false; lastSnapshot = float.NegativeInfinity;
+        attempt = true; received = false; receivedFarmState = false; lastSnapshot = float.NegativeInfinity;
         deadline = Time.unscaledTime + connectionTimeout;
         transport.SetConnectionData(hostIP, port, "0.0.0.0");
         SetStatus(IsQuestClient ? "Connecting to host" : "Starting Windows Host");
@@ -223,6 +229,13 @@ public sealed class NetworkConnection : MonoBehaviour
             foreach (var surface in surfaces) writer.WriteValueSafe(surface.NetworkFlapAngle);
             writer.WriteValueSafe(pilot.ControlTelemetry);
             writer.WriteValueSafe(pilot.FlightTelemetry);
+            if (pilot.TryGetComponent<FarmFlightSession>(out var farm))
+            {
+                writer.WriteValueSafe((byte)farm.State);
+                writer.WriteValueSafe((byte)((farm.PilotReady ? 1 : 0) | (farm.BirdReady ? 2 : 0)));
+                writer.WriteValueSafe(farm.SpawnRevision);
+                writer.WriteValueSafe(farm.ViewRevision);
+            }
             foreach (var id in manager.ConnectedClientsIds)
                 if (id != NetworkManager.ServerClientId)
                     manager.CustomMessagingManager.SendNamedMessage(SnapshotMessage, id, writer, NetworkDelivery.UnreliableSequenced);
@@ -254,6 +267,25 @@ public sealed class NetworkConnection : MonoBehaviour
             RemoteControls = controls;
             RemoteFlight = flight;
             lastSnapshot = Time.unscaledTime;
+            if (reader.TryBeginRead(2 + sizeof(int)))
+            {
+                reader.ReadValueSafe(out byte farmPhase);
+                reader.ReadValueSafe(out byte ready);
+                reader.ReadValueSafe(out int revision);
+                if (receivedFarmState && revision != remoteSpawnRevision)
+                    aircraft.SetPositionAndRotation(ap, ar);
+                remoteSpawnRevision = revision;
+                RemoteFarmPhase = (FarmFlightSession.Phase)farmPhase;
+                RemoteFarmReady = ready;
+                if (reader.TryBeginRead(sizeof(int)))
+                {
+                    reader.ReadValueSafe(out int viewRevision);
+                    RemoteFarmViewRevision = viewRevision;
+                }
+                else
+                    RemoteFarmViewRevision = 0;
+                receivedFarmState = true;
+            }
         }
     }
     private void OnGUI()

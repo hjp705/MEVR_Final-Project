@@ -12,6 +12,9 @@ public sealed class FieldOperatorView : MonoBehaviour
 
     private bool desktopPilot = true;
     private bool wasPressed;
+    private FarmFlightSession farm;
+    private int lastViewRevision;
+    private bool hasRemoteView;
 
     public void SetDesktopPilot(bool active)
     {
@@ -34,6 +37,19 @@ public sealed class FieldOperatorView : MonoBehaviour
         origin.CameraFloorOffsetObject.transform.localPosition = Vector3.zero;
     }
 
+    private void Awake()
+    {
+        var aircraft = fpvMount.parent;
+        if (!aircraft.TryGetComponent(out farm))
+            farm = aircraft.gameObject.AddComponent<FarmFlightSession>();
+        if (!NetworkConnection.IsQuestClient)
+        {
+            var bird = FindFirstObjectByType<BirdFlapPreview>();
+            if (bird && !bird.GetComponent<FarmBirdSteering>())
+                bird.gameObject.AddComponent<FarmBirdSteering>();
+        }
+    }
+
     private void Start()
     {
         if (NetworkConnection.IsQuestClient)
@@ -43,6 +59,31 @@ public sealed class FieldOperatorView : MonoBehaviour
     private void Update()
     {
         bool quest = NetworkConnection.IsQuestClient;
+        if (quest)
+        {
+            var connection = NetworkConnection.Instance;
+            if (connection != null && connection.HasRemoteFarmState)
+            {
+                int revision = connection.RemoteFarmViewRevision;
+                if (!hasRemoteView)
+                {
+                    IsFpv = (revision & 1) != 0;
+                    ApplyPose();
+                }
+                else if (((revision - lastViewRevision) & 1) != 0)
+                    ToggleFpv();
+                lastViewRevision = revision;
+                hasRemoteView = true;
+            }
+            else
+                hasRemoteView = false;
+        }
+        else if (farm && farm.ViewRevision != lastViewRevision)
+        {
+            if (((farm.ViewRevision - lastViewRevision) & 1) != 0)
+                ToggleFpv();
+            lastViewRevision = farm.ViewRevision;
+        }
         var controller = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         bool pressed = quest && controller.TryGetFeatureValue(CommonUsages.secondaryButton, out bool button) && button;
         if ((pressed && !wasPressed) || (!quest && desktopPilot && Input.GetKeyDown(KeyCode.F3)))
