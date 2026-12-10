@@ -20,7 +20,7 @@ public sealed class ArduinoFlightInput : MonoBehaviour
     public FlightRcProtocol.Axis leftY = new FlightRcProtocol.Axis();
     public FlightRcProtocol.Axis rightX = new FlightRcProtocol.Axis();
     public FlightRcProtocol.Axis rightY = new FlightRcProtocol.Axis();
-    [Min(0f)] public float throttleRate = 0.25f;
+    [Min(0f)] public float throttleRate = 0.5f;
     [Header("Optional debug panel")]
     public bool showDebugUI = true;
     public bool expandDebugUI;

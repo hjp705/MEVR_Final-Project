@@ -6,7 +6,6 @@ using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
-using UnityEngine.UI;
 using UnityEngine.XR.Management;
 using Unity.XR.CoreUtils;
 
@@ -26,19 +25,39 @@ public sealed class NetworkConnection : MonoBehaviour
     public static NetworkConnection Instance { get; private set; }
     public string Status { get; private set; } = "Starting";
     private const string SnapshotMessage = "BirdStrike.Scene.v1";
+    public Vector4 RemoteControls { get; private set; }
+    public Vector4 RemoteFlight { get; private set; }
+    public bool HasRemoteTelemetry => received && ConnectedToPeer && Time.unscaledTime - lastSnapshot < 1f;
+    public bool ConnectedToPeer => manager != null && (IsQuestClient
+        ? manager.IsConnectedClient : manager.IsServer && manager.ConnectedClientsIds.Count > 1);
+
+    public bool HasRemoteFarmState => HasRemoteTelemetry && receivedFarmState;
+    public FarmFlightSession.Phase RemoteFarmPhase { get; private set; }
+    public byte RemoteFarmReady { get; private set; }
+    public int RemoteFarmViewRevision { get; private set; }
+    private int remoteSpawnRevision;
+    private bool receivedFarmState;
+    private float lastSnapshot = float.NegativeInfinity;
+    private float lastPoseSnapshot = float.NegativeInfinity;
+
+    public bool TryGetRemotePositions(out Vector3 aircraftWorld, out Vector3 birdWorld)
+    {
+        aircraftWorld = aircraftPosition;
+        birdWorld = birdPosition;
+        return received && ConnectedToPeer && Time.unscaledTime - lastPoseSnapshot < 1f;
+    }
+    private AirplaneController pilot;
     private NetworkManager manager;
     private UnityTransport transport;
     private Transform aircraft, bird;
     private AeroSurface[] surfaces;
     private BirdFlapPreview birdPreview;
-    private Text headsetStatus;
     private bool attempt, received;
     private float nextAttempt, deadline, nextSend;
     private Vector3 aircraftPosition, birdPosition;
     private Quaternion aircraftRotation, birdRotation;
     private float birdIntensity, birdPhase;
     private float[] angles;
-    private int receivedSnapshots;
     private string ipField, portField;
 
     private void Awake()
@@ -53,6 +72,7 @@ public sealed class NetworkConnection : MonoBehaviour
             enabled = false;
             return;
         }
+        pilot = aircraft.GetComponent<AirplaneController>();
         surfaces = aircraft.GetComponentsInChildren<AeroSurface>();
         angles = new float[surfaces.Length];
         birdPreview = bird.GetComponent<BirdFlapPreview>();
@@ -129,20 +149,6 @@ public sealed class NetworkConnection : MonoBehaviour
         origin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Device;
         origin.CameraYOffset = 0;
         origin.CameraFloorOffsetObject.transform.localPosition = Vector3.zero;
-        var hud = new GameObject("LAN Status", typeof(Canvas));
-        hud.transform.SetParent(origin.Camera.transform, false);
-        hud.transform.localPosition = new Vector3(0, -0.23f, 0.8f);
-        hud.transform.localScale = Vector3.one * 0.001f;
-        hud.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
-        hud.GetComponent<RectTransform>().sizeDelta = new Vector2(700, 100);
-        var text = new GameObject("Status", typeof(Text));
-        text.transform.SetParent(hud.transform, false);
-        headsetStatus = text.GetComponent<Text>();
-        headsetStatus.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        headsetStatus.fontSize = 22;
-        headsetStatus.alignment = TextAnchor.MiddleCenter;
-        var rect = text.GetComponent<RectTransform>();
-        rect.sizeDelta = new Vector2(700, 100);
     }
 
     private void Update()
@@ -153,8 +159,6 @@ public sealed class NetworkConnection : MonoBehaviour
             Fail("Connection timed out; check host IP, UDP 7777, firewall and Wi-Fi isolation");
         if (autoConnect && !attempt && !manager.IsListening && !manager.ShutdownInProgress && now >= nextAttempt)
             BeginConnection();
-        if (headsetStatus != null)
-            headsetStatus.text = Status + "\n" + hostIP + ":" + port + " | snapshots " + receivedSnapshots;
         if (manager.IsServer && now >= nextSend)
         {
             nextSend = now + 1f / snapshotsPerSecond;
@@ -177,7 +181,7 @@ public sealed class NetworkConnection : MonoBehaviour
         if (manager == null || attempt || manager.IsListening || manager.ShutdownInProgress) return;
         if (!IPAddress.TryParse(hostIP, out var address) || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
         { SetStatus("Enter a valid IPv4 address"); nextAttempt = Time.unscaledTime + retryDelay; return; }
-        attempt = true; received = false; receivedSnapshots = 0;
+        attempt = true; received = false; receivedFarmState = false; lastSnapshot = float.NegativeInfinity;
         deadline = Time.unscaledTime + connectionTimeout;
         transport.SetConnectionData(hostIP, port, "0.0.0.0");
         SetStatus(IsQuestClient ? "Connecting to host" : "Starting Windows Host");
@@ -223,6 +227,15 @@ public sealed class NetworkConnection : MonoBehaviour
             writer.WriteValueSafe(birdPreview.FlapPhase);
             writer.WriteValueSafe(surfaces.Length);
             foreach (var surface in surfaces) writer.WriteValueSafe(surface.NetworkFlapAngle);
+            writer.WriteValueSafe(pilot.ControlTelemetry);
+            writer.WriteValueSafe(pilot.FlightTelemetry);
+            if (pilot.TryGetComponent<FarmFlightSession>(out var farm))
+            {
+                writer.WriteValueSafe((byte)farm.State);
+                writer.WriteValueSafe((byte)((farm.PilotReady ? 1 : 0) | (farm.BirdReady ? 2 : 0)));
+                writer.WriteValueSafe(farm.SpawnRevision);
+                writer.WriteValueSafe(farm.ViewRevision);
+            }
             foreach (var id in manager.ConnectedClientsIds)
                 if (id != NetworkManager.ServerClientId)
                     manager.CustomMessagingManager.SendNamedMessage(SnapshotMessage, id, writer, NetworkDelivery.UnreliableSequenced);
@@ -241,12 +254,39 @@ public sealed class NetworkConnection : MonoBehaviour
         aircraftPosition = ap; aircraftRotation = ar; birdPosition = bp; birdRotation = br;
         birdIntensity = intensity; birdPhase = phase;
         for (int i = 0; i < count; i++) reader.ReadValueSafe(out angles[i]);
+        lastPoseSnapshot = Time.unscaledTime;
         if (!received)
         {
             aircraft.SetPositionAndRotation(ap, ar); bird.SetPositionAndRotation(bp, br);
             received = true;
         }
-        receivedSnapshots++;
+        if (reader.TryBeginRead(8 * sizeof(float)))
+        {
+            reader.ReadValueSafe(out Vector4 controls);
+            reader.ReadValueSafe(out Vector4 flight);
+            RemoteControls = controls;
+            RemoteFlight = flight;
+            lastSnapshot = Time.unscaledTime;
+            if (reader.TryBeginRead(2 + sizeof(int)))
+            {
+                reader.ReadValueSafe(out byte farmPhase);
+                reader.ReadValueSafe(out byte ready);
+                reader.ReadValueSafe(out int revision);
+                if (receivedFarmState && revision != remoteSpawnRevision)
+                    aircraft.SetPositionAndRotation(ap, ar);
+                remoteSpawnRevision = revision;
+                RemoteFarmPhase = (FarmFlightSession.Phase)farmPhase;
+                RemoteFarmReady = ready;
+                if (reader.TryBeginRead(sizeof(int)))
+                {
+                    reader.ReadValueSafe(out int viewRevision);
+                    RemoteFarmViewRevision = viewRevision;
+                }
+                else
+                    RemoteFarmViewRevision = 0;
+                receivedFarmState = true;
+            }
+        }
     }
     private void OnGUI()
     {

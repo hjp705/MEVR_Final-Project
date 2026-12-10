@@ -13,15 +13,39 @@ public sealed class FlightComfortUI : MonoBehaviour
     public bool useOpenSea = true;
     public bool smoothDesktopCamera = true;
     private Transform aircraft, bird;
-    private Text speedText, altitudeText, linkText, hintText;
-    private Vector3 previousPosition;
-    private float speed, nextSample;
+    [Header("Pilot HUD")]
+    [SerializeField] private Camera pilotCamera;
+    [SerializeField] private Canvas birdDesktopCanvas;
+    [SerializeField] private AirplaneController pilot;
+    [SerializeField] private Shader stereoHudShader;
+    private Canvas pilotCanvas;
+    private Text throttleText, axisText, flightText, statusText;
+    private RectTransform throttleFill;
+    private Text pilotLocations;
+    private string aircraftLocation = "Altitude -- m   |   X --   Y --   Z --";
+    private string birdLocation = "Altitude -- m   |   X --   Y --   Z --";
+    private GUIStyle birdHeading, birdReading, birdButton;
+    private Material stereoHudMaterial;
+    private float nextSample;
     private readonly List<Material> materials = new List<Material>();
     private Font font;
     private BirdFlapPreview preview;
     private readonly Color ink = new Color(0.035f, 0.08f, 0.12f, 0.94f);
     private readonly Color mint = new Color(0.44f, 0.94f, 0.79f);
     private bool quest;
+    private FieldOperatorView fieldView;
+    private FarmFlightSession farmSession;
+    private RectTransform farmNotice;
+    private Text farmNoticeText;
+    private UnityEngine.UI.Image farmNoticeBackground;
+    private float victoryShownAt = -1f;
+    private GUIStyle victoryHeading;
+    private static readonly Color[] ConfettiColors =
+    {
+        new Color(0.98f, 0.34f, 0.39f), new Color(1f, 0.74f, 0.25f),
+        new Color(0.34f, 0.82f, 0.63f), new Color(0.39f, 0.67f, 1f),
+        new Color(0.94f, 0.55f, 0.88f)
+    };
 
     private void Awake()
     {
@@ -31,16 +55,14 @@ public sealed class FlightComfortUI : MonoBehaviour
     private void Start()
     {
         quest = NetworkConnection.IsQuestClient;
+        fieldView = GetComponent<FieldOperatorView>();
         aircraft = GameObject.Find("Aircraft")?.transform;
         bird = GameObject.Find("BirdRoot")?.transform;
         if (aircraft == null || bird == null) return;
         preview = bird.GetComponent<BirdFlapPreview>();
-        previousPosition = aircraft.position;
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         if (useOpenSea) BuildEnvironment();
-        // Keep original flight text objects alive for AirplaneController references, but hide their canvas.
-        var legacy = GameObject.Find("Canvas");
-        if (legacy != null && legacy.TryGetComponent<Canvas>(out var oldCanvas)) oldCanvas.enabled = false;
+        farmSession = aircraft.GetComponent<FarmFlightSession>();
         BuildHUD();
     }
     private Material Flat(Color color)
@@ -98,6 +120,7 @@ public sealed class FlightComfortUI : MonoBehaviour
         rect.anchorMin = min; rect.anchorMax = max;
         rect.offsetMin = Vector2.zero; rect.offsetMax = Vector2.zero;
         var image = go.GetComponent<Image>();
+        if (stereoHudMaterial != null) image.material = stereoHudMaterial;
         image.color = color; image.raycastTarget = false;
         return rect;
     }
@@ -110,90 +133,290 @@ public sealed class FlightComfortUI : MonoBehaviour
         rect.anchorMin = min; rect.anchorMax = max;
         rect.offsetMin = new Vector2(16, 0); rect.offsetMax = new Vector2(-16, 0);
         var text = go.GetComponent<Text>();
+        if (stereoHudMaterial != null) text.material = stereoHudMaterial;
         text.font = font; text.fontSize = size; text.color = color; text.text = value;
         text.alignment = alignment; text.raycastTarget = false;
         return text;
     }
     private void BuildHUD()
     {
-        var go = new GameObject("Bird Strike Flight HUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-        go.transform.SetParent(transform, false);
-        var canvas = go.GetComponent<Canvas>();
+        if (pilotCamera == null || pilot == null) return;
+        var go = new GameObject("Pilot HUD", typeof(RectTransform), typeof(Canvas));
         var root = go.GetComponent<RectTransform>();
+        pilotCanvas = go.GetComponent<Canvas>();
+        pilotCanvas.sortingOrder = 100;
+        bool farmHud = fieldView != null;
+        Vector2 panelSize = farmHud ? new Vector2(440, 222) : new Vector2(310, 156);
         if (quest)
         {
-            var origin = FindFirstObjectByType<XROrigin>();
-            if (origin == null) return;
-            // Instrument panel is fixed to the cockpit, not to tracked head movement.
-            go.transform.SetParent(origin.transform, false);
-            go.transform.localPosition = new Vector3(0, -0.38f, 1.3f);
-            go.transform.localRotation = Quaternion.identity;
-            go.transform.localScale = Vector3.one * 0.001f;
-            root.sizeDelta = new Vector2(1000, 210);
-            canvas.renderMode = RenderMode.WorldSpace;
-            var oldStatus = origin.Camera.transform.Find("LAN Status");
-            if (oldStatus != null) oldStatus.gameObject.SetActive(false);
+            stereoHudMaterial = new Material(stereoHudShader);
+            materials.Add(stereoHudMaterial);
+            root.SetParent(pilotCamera.transform, false);
+            root.localPosition = farmHud ? new Vector3(0, 0.30f, 1.15f) : new Vector3(-0.56f, 0.5f, 1.1f);
+            root.localScale = Vector3.one * 0.001f;
+            root.sizeDelta = panelSize;
+            pilotCanvas.renderMode = RenderMode.WorldSpace;
+            pilotCanvas.worldCamera = pilotCamera;
         }
         else
         {
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 20;
-            var scaler = go.GetComponent<CanvasScaler>();
+            root.SetParent(transform, false);
+            pilotCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1440, 900);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.matchWidthOrHeight = 1f;
+            var frame = new GameObject("Top Left", typeof(RectTransform)).GetComponent<RectTransform>();
+            frame.SetParent(root, false);
+            frame.anchorMin = frame.anchorMax = frame.pivot = new Vector2(farmHud ? 0.5f : 0f, 1f);
+            frame.anchoredPosition = new Vector2(farmHud ? 0f : 18f, -18f);
+            frame.sizeDelta = panelSize;
+            root = frame;
+
+            var origin = pilotCamera.GetComponentInParent<XROrigin>();
+            if (origin != null && fieldView == null)
+            {
+                origin.transform.SetParent(aircraft, false);
+                origin.transform.SetLocalPositionAndRotation(new Vector3(-0.22f, 1.18f, 1.03f), Quaternion.identity);
+                origin.CameraFloorOffsetObject.transform.localPosition = Vector3.zero;
+            }
+            SetDesktopPilotView(false);
         }
 
-        var top = Box("Header", root, new Vector2(0.025f, quest ? 0.72f : 0.89f), new Vector2(0.975f, quest ? 1f : 0.975f), ink);
-        Box("Accent", top, Vector2.zero, new Vector2(0.004f, 1), mint);
-        Label("Title", top, "BIRD STRIKE  /  CARRIER", quest ? 23 : 27, Color.white, Vector2.zero, new Vector2(0.65f, 1));
-        linkText = Label("Connection", top, "LAN  /  STARTING", 18, mint, new Vector2(0.64f, 0), Vector2.one, TextAnchor.MiddleRight);
+        if (quest && farmSession)
+        {
+            farmNotice = Box("Flight session notice", root, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
+                new Color(ink.r, ink.g, ink.b, 0.96f));
+            farmNoticeBackground = farmNotice.GetComponent<UnityEngine.UI.Image>();
+            farmNotice.sizeDelta = new Vector2(480, 135);
+            farmNotice.anchoredPosition = new Vector2(0, -193);
+            farmNoticeText = Label("Flight session", farmNotice, "", 24, Color.white, Vector2.zero,
+                Vector2.one, TextAnchor.MiddleCenter);
+        }
 
-        var bottom = Box("Instruments", root, new Vector2(0.025f, quest ? 0f : 0.035f), new Vector2(0.975f, quest ? 0.69f : 0.15f), ink);
-        Label("Speed caption", bottom, "AIRCRAFT SPEED", 15, mint, new Vector2(0, 0.6f), new Vector2(0.24f, 1));
-        speedText = Label("Speed", bottom, "-- m/s", 32, Color.white, Vector2.zero, new Vector2(0.24f, 0.65f));
-        Label("Altitude caption", bottom, "ALTITUDE / WORLD Y", 15, mint, new Vector2(0.25f, 0.6f), new Vector2(0.5f, 1));
-        altitudeText = Label("Altitude", bottom, "-- m", 32, Color.white, new Vector2(0.25f, 0), new Vector2(0.5f, 0.65f));
-        hintText = Label("Hint", bottom, quest ? "PILOT VIEW\nKeep looking toward the horizon" : "BIRD VIEW\nSPACE Thrust   |   Arrows / WASD Pitch & roll", 18,
-            new Color(0.82f, 0.89f, 0.91f), new Vector2(0.51f, 0), Vector2.one);
+        var panel = Box("Instruments", root, Vector2.zero, Vector2.one, new Color(ink.r, ink.g, ink.b, 0.86f));
+        throttleText = Label("Throttle", panel, "", farmHud ? 25 : 18, mint, new Vector2(0, 0.77f), Vector2.one);
+        var track = Box("Throttle Track", panel, new Vector2(0.05f, 0.745f), new Vector2(0.95f, 0.79f), new Color(0.2f, 0.33f, 0.37f));
+        throttleFill = Box("Throttle Fill", track, Vector2.zero, Vector2.up, mint);
+        axisText = Label("Control Inputs", panel, "", farmHud ? 21 : 15, Color.white, new Vector2(0, 0.43f), new Vector2(1, 0.73f));
+        flightText = Label("Flight Data", panel, "", farmHud ? 21 : 15, Color.white, new Vector2(0, 0.30f), new Vector2(1, 0.43f));
+        statusText = Label("Status", panel, "", farmHud ? 19 : 13, Color.white, Vector2.zero, new Vector2(1, 0.30f));
+        var locations = Box("World Positions", root, Vector2.zero, Vector2.right, new Color(ink.r, ink.g, ink.b, 0.86f));
+        locations.offsetMin = new Vector2(0, farmHud ? -108 : -82);
+        locations.offsetMax = new Vector2(0, -6);
+        pilotLocations = Label("Aircraft and Bird Positions", locations, "", farmHud ? 19 : 14, Color.white, Vector2.zero, Vector2.one);
     }
+
+    private void SetDesktopPilotView(bool active)
+    {
+        pilotCanvas.enabled = active;
+        if (fieldView != null) fieldView.SetDesktopPilot(active);
+        if (active) ShowNetworkDetails = false;
+        if (birdDesktopCanvas != null) birdDesktopCanvas.enabled = !active;
+    }
+
     private void LateUpdate()
     {
-        if (aircraft == null || speedText == null) return;
-        float dt = Time.deltaTime;
-        if (dt > 0)
-        {
-            float measured = Vector3.Distance(aircraft.position, previousPosition) / dt;
-            speed = Mathf.Lerp(speed, measured, 1 - Mathf.Exp(-3f * dt));
-        }
-        previousPosition = aircraft.position;
+        if (pilotCanvas == null) return;
+        if (!quest && Input.GetKeyDown(KeyCode.F2)) SetDesktopPilotView(!pilotCanvas.enabled);
         if (Time.unscaledTime < nextSample) return;
-        nextSample = Time.unscaledTime + 0.15f;
-        speedText.text = speed.ToString("0.0") + " m/s";
-        altitudeText.text = aircraft.position.y.ToString("0.0") + " m";
+        nextSample = Time.unscaledTime + 0.05f;
         var connection = NetworkConnection.Instance;
-        linkText.text = connection == null ? "LAN / OFFLINE" : connection.Status;
+        UpdateLocations(connection);
+        if (farmNotice)
+        {
+            bool hasState = connection != null && connection.HasRemoteFarmState;
+            var phase = hasState ? connection.RemoteFarmPhase : FarmFlightSession.Phase.Waiting;
+            farmNotice.gameObject.SetActive(phase != FarmFlightSession.Phase.Flying);
+            bool defeat = phase == FarmFlightSession.Phase.BirdWon || phase == FarmFlightSession.Phase.BirdWonLanded;
+            farmNoticeBackground.color = defeat ? new Color(0.53f, 0.045f, 0.065f, 0.98f)
+                : new Color(ink.r, ink.g, ink.b, 0.96f);
+            if (defeat)
+            {
+                farmNoticeText.text = phase == FarmFlightSession.Phase.BirdWon
+                    ? "!  AIRCRAFT DEFEAT\nBird strike - engine and controls lost"
+                    : "!  AIRCRAFT DEFEAT\nPress Arduino D2 for a new round";
+            }
+            else if (!hasState)
+                farmNoticeText.text = "Waiting for Windows host";
+            else if (phase == FarmFlightSession.Phase.Recovering)
+                farmNoticeText.text = "Aircraft returned to the runway. Release the button and center the throttle.";
+            else if (phase == FarmFlightSession.Phase.Crashed)
+                farmNoticeText.text = "Aircraft crashed\nPress the Arduino button to return to the runway";
+            else
+                farmNoticeText.text = "Waiting for both players\n" +
+                    ((connection.RemoteFarmReady & 1) != 0 ? "Pilot ready" : "Press the Arduino button") + "  |  " +
+                    ((connection.RemoteFarmReady & 2) != 0 ? "Bird ready" : "Bird waiting");
+        }
+        if (!pilotCanvas.enabled) return;
+        bool connected = connection != null && connection.ConnectedToPeer;
+        bool available = !quest || (connection != null && connection.HasRemoteTelemetry);
+        var controls = quest ? available ? connection.RemoteControls : default : pilot.ControlTelemetry;
+        var flight = quest ? available ? connection.RemoteFlight : default : pilot.FlightTelemetry;
+        throttleText.text = available ? $"Throttle   {controls.x:P0}" : "Throttle   --";
+        throttleFill.anchorMax = new Vector2(Mathf.Clamp01(controls.x), 1);
+        axisText.text = available
+            ? $"Throttle Input   {controls.y:0.00}     Pitch   {controls.z:0.00}\nRoll   {controls.w:0.00}                     Yaw    {flight.x:0.00}"
+            : "Throttle Input   --     Pitch   --\nRoll   --                     Yaw   --";
+        flightText.text = available ? $"Speed   {flight.y:0.0} m/s     Altitude   {flight.z:0.0} m" : "Speed   --     Altitude   --";
+        string mode = available ? (flight.w == 0 ? "Keyboard" : "Arduino") : "--";
+        string arduinoStatus = available ? LinkStatus(flight.w == 2) : "--";
+        statusText.text = $"Input Mode   {mode}\nArduino Status   {arduinoStatus}\nNetwork Status   {LinkStatus(connected)}";
     }
+
+    private static string LinkStatus(bool connected) => connected ? "Connected" : "Disconnected";
+
+    private void UpdateLocations(NetworkConnection connection)
+    {
+        Vector3 aircraftWorld = aircraft.position;
+        Vector3 birdWorld = bird.position;
+        bool available = !quest || (connection != null && connection.TryGetRemotePositions(out aircraftWorld, out birdWorld));
+        const string missing = "Altitude -- m   |   X --   Y --   Z --";
+        aircraftLocation = available ? FormatLocation(aircraftWorld) : missing;
+        birdLocation = available ? FormatLocation(birdWorld) : missing;
+        pilotLocations.text = $"Aircraft  {aircraftLocation}\nBird        {birdLocation}".Replace("   |   ", "\n");
+    }
+
+    private static string FormatLocation(Vector3 world) =>
+        $"Altitude {world.y:0.0} m   |   X {world.x:0.0}   Y {world.y:0.0}   Z {world.z:0.0}";
+
+    private void CreateBirdStyles()
+    {
+        var plum = new Color(0.25f, 0.18f, 0.32f);
+        birdHeading = new GUIStyle(GUI.skin.label) { fontSize = 17, fontStyle = FontStyle.Bold };
+        birdReading = new GUIStyle(GUI.skin.label) { fontSize = 13 };
+        birdButton = new GUIStyle(GUI.skin.button) { fontSize = 13, fixedHeight = 27 };
+        birdHeading.normal.textColor = plum;
+        birdReading.normal.textColor = plum;
+        birdButton.normal.textColor = plum;
+    }
+
+    private void DrawBirdCard(Rect rect, Color color)
+    {
+        GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, 12);
+    }
+
     private void OnGUI()
     {
-        if (quest) return;
-        // Controls remain outside the main viewing region.
+        if (quest || pilotCanvas == null) return;
         var oldMatrix = GUI.matrix;
-        GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity,
-            new Vector3(Screen.width / 1440f, Screen.height / 900f, 1));
-        GUILayout.BeginArea(new Rect(1110, 115, 294, 105), GUI.skin.box);
-        GUILayout.Label("BIRD / FLAP INTENSITY");
+        float scale = Mathf.Min(Screen.height / 900f, Screen.width / 700f);
+        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+        if (farmSession && farmSession.State != FarmFlightSession.Phase.Flying)
+        {
+            if (birdHeading == null) CreateBirdStyles();
+            if (farmSession.State == FarmFlightSession.Phase.BirdWon ||
+                farmSession.State == FarmFlightSession.Phase.BirdWonLanded)
+                DrawBirdVictory(scale);
+            else
+            {
+                victoryShownAt = -1f;
+                DrawFarmStartup(scale);
+            }
+        }
+        if (pilotCanvas.enabled)
+        {
+            GUI.Label(new Rect(18, 264, 160, 24), "F2  Bird view");
+            if (fieldView != null)
+            {
+                string nextView = fieldView.IsFpv ? "Ground operator" : "Drone FPV";
+                if (GUI.Button(new Rect(18, 291, 170, 27), "F3  " + nextView))
+                    fieldView.ToggleFpv();
+            }
+            GUI.matrix = oldMatrix;
+            return;
+        }
+
+        if (birdHeading == null) CreateBirdStyles();
+        var card = new Rect(Screen.width / scale - 374, 18, 356, fieldView != null ? 299 : 274);
+        DrawBirdCard(card, new Color(1f, 0.96f, 0.90f, 0.97f));
+        GUILayout.BeginArea(new Rect(card.x + 14, card.y + 9, card.width - 28, card.height - 16));
+        GUILayout.Label("Bird view", birdHeading);
+        DrawBirdCard(new Rect(0, 27, card.width - 28, 43), new Color(0.98f, 0.83f, 0.88f));
+        DrawBirdCard(new Rect(0, 75, card.width - 28, 43), new Color(0.79f, 0.93f, 0.88f));
+        GUI.Label(new Rect(9, 27, 300, 21), "Bird", birdHeading);
+        GUI.Label(new Rect(9, 47, 308, 20), birdLocation, birdReading);
+        GUI.Label(new Rect(9, 75, 300, 21), "Aircraft", birdHeading);
+        GUI.Label(new Rect(9, 95, 308, 20), aircraftLocation, birdReading);
+        GUILayout.Space(98);
+        var connection = NetworkConnection.Instance;
+        bool questConnected = connection != null && connection.ConnectedToPeer;
+        GUILayout.Label(questConnected ? "Quest: Connected" : "Quest: Disconnected", birdReading);
+        if (fieldView != null)
+            GUILayout.Label("Camera flight | Arms out to calibrate", birdReading);
         if (preview != null)
         {
-            float value = GUILayout.HorizontalSlider(preview.Intensity, 0, 1);
-            preview.SetPreviewIntensity(value);
-            GUILayout.Label((value * 3.5f).ToString("0.0") + " flaps/s");
+            GUILayout.Label($"Wingbeats   {preview.Intensity * 3.5f:0.0} / s", birdReading);
+            preview.SetPreviewIntensity(GUILayout.HorizontalSlider(preview.Intensity, 0, 1));
         }
-        if (GUILayout.Button(ShowNetworkDetails ? "Hide network settings" : "Network settings"))
+        GUILayout.Space(4);
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button(fieldView == null ? "Pilot view (F2)" : "Operator view (F2)", birdButton)) SetDesktopPilotView(true);
+        if (GUILayout.Button(ShowNetworkDetails ? "Hide network" : "Network settings", birdButton))
             ShowNetworkDetails = !ShowNetworkDetails;
+        GUILayout.EndHorizontal();
         GUILayout.EndArea();
         GUI.matrix = oldMatrix;
     }
+    private void DrawBirdVictory(float scale)
+    {
+        if (victoryShownAt < 0) victoryShownAt = Time.unscaledTime;
+        float elapsed = Time.unscaledTime - victoryShownAt;
+        float x = Screen.width / scale * 0.5f;
+        float y = Screen.height / scale * 0.44f;
+        if (Event.current.type == EventType.Repaint && elapsed < 3.5f)
+        {
+            var old = GUI.color;
+            for (int i = 0; i < 70; i++)
+            {
+                float t = elapsed - (i % 7) * 0.045f;
+                if (t < 0) continue;
+                float angle = (i * 2.39996f) % (Mathf.PI * 2);
+                float speed = 95 + 36 * (i % 9);
+                GUI.color = ConfettiColors[i % ConfettiColors.Length];
+                float px = x + Mathf.Cos(angle) * speed * t;
+                float py = y - (135 + 0.6f * speed * Mathf.Abs(Mathf.Sin(angle))) * t + 110 * t * t;
+                GUI.DrawTexture(new Rect(px, py, 5 + 2 * (i % 4), 7), Texture2D.whiteTexture);
+            }
+            GUI.color = old;
+        }
+
+        var card = new Rect(x - 212, y - 86, 424, 172);
+        DrawBirdCard(card, new Color(0.94f, 0.98f, 0.91f, 0.985f));
+        if (victoryHeading == null)
+            victoryHeading = new GUIStyle(birdHeading) { fontSize = 32, alignment = TextAnchor.MiddleCenter };
+        GUI.Label(new Rect(card.x, card.y + 18, card.width, 47), "Bird wins!", victoryHeading);
+        GUILayout.BeginArea(new Rect(card.x + 24, card.y + 72, card.width - 48, 88));
+        GUILayout.Label("Game over. The bird hit the aircraft.", birdReading);
+        GUILayout.Label(farmSession.State == FarmFlightSession.Phase.BirdWonLanded
+            ? "Press Arduino D2 to set up a new round." : "Wait for the aircraft to come to rest.", birdReading);
+        GUILayout.EndArea();
+    }
+
+    private void DrawFarmStartup(float scale)
+    {
+        var rect = new Rect(Screen.width / scale * 0.5f - 220, Screen.height / scale * 0.5f - 110, 440, 220);
+        DrawBirdCard(rect, new Color(1f, 0.96f, 0.90f, 0.98f));
+        GUILayout.BeginArea(new Rect(rect.x + 24, rect.y + 15, rect.width - 48, rect.height - 30));
+        GUILayout.Label(farmSession.ArduinoButtonStatus, birdReading);
+        bool crashed = farmSession.State != FarmFlightSession.Phase.Waiting;
+        GUILayout.Label(crashed ? "Aircraft crashed" : "Farm flight setup", birdHeading);
+        if (farmSession.State == FarmFlightSession.Phase.Recovering)
+            GUILayout.Label("Release the button and center the throttle to fly again.", birdReading);
+        else if (crashed)
+            GUILayout.Label("Press the Arduino button to return the aircraft to the runway.", birdReading);
+        else
+        {
+            GUILayout.Label(farmSession.PilotReady ? "Pilot: ready" : "Pilot: press the Arduino button", birdReading);
+            GUILayout.Label(farmSession.BirdReady ? "Bird: ready" : "Bird: waiting for confirmation", birdReading);
+            if (!farmSession.BirdReady && GUILayout.Button("Confirm bird player", birdButton))
+                farmSession.ConfirmBird();
+            if (farmSession.PilotReady && farmSession.BirdReady)
+                GUILayout.Label(farmSession.ThrottleCentered ? "Release the Arduino button to start." : "Return the left stick to center to start.", birdReading);
+        }
+        GUILayout.EndArea();
+    }
+
     private void OnDestroy()
     {
         foreach (var mat in materials) if (mat != null) Destroy(mat);

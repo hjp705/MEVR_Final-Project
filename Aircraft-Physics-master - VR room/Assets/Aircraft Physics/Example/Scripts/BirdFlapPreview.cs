@@ -18,6 +18,7 @@ public sealed class BirdFlapPreview : MonoBehaviour
     }
 
     [SerializeField, Min(24f)] private float TurnRadius = 80f;
+    private FarmBirdSteering steering;
     private Transform leftWing;
     private Transform rightWing;
     private Vector3 start;
@@ -82,15 +83,20 @@ public sealed class BirdFlapPreview : MonoBehaviour
         return part.transform;
     }
 
+    private void Start()
+    {
+        TryGetComponent(out steering);
+    }
+
     private void Update()
     {
         if (NetworkConnection.IsQuestClient) return;
         float dt = Time.deltaTime;
+        if (steering) steering.Fly(dt);
         flapPhase = Mathf.Repeat(flapPhase + FlapsPerSecond * 2f * Mathf.PI * dt, 2f * Mathf.PI);
-        float wingAngle = intensity > 0f ? 38f * Mathf.Sin(flapPhase) : 0f;
-        leftWing.localRotation = Quaternion.Euler(0, 0, -wingAngle);
-        rightWing.localRotation = Quaternion.Euler(0, 0, wingAngle);
+        ApplyRemoteAnimation(intensity, flapPhase);
 
+        if (steering) return;
         orbitAngle = Mathf.Repeat(orbitAngle + FlightSpeed / TurnRadius * dt, 2f * Mathf.PI);
         var offset = new Vector3(TurnRadius * (1f - Mathf.Cos(orbitAngle)), 0f, TurnRadius * Mathf.Sin(orbitAngle));
         transform.SetPositionAndRotation(start + startRotation * offset,
@@ -106,6 +112,11 @@ public sealed class BirdFlapPreview : MonoBehaviour
         intensity = GUILayout.HorizontalSlider(intensity, 0f, 1f);
         GUILayout.Label($"{FlapsPerSecond:0.0} flaps/s    {FlightSpeed:0.0} m/s");
         GUILayout.EndArea();
+    }
+
+    private void OnDisable()
+    {
+        if (steering) steering.StopFlight();
     }
 
     private void OnDestroy()
