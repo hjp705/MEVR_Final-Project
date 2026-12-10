@@ -343,7 +343,7 @@ public sealed class FlightComfortUI : MonoBehaviour
         bool questConnected = connection != null && connection.ConnectedToPeer;
         GUILayout.Label(questConnected ? "Quest: Connected" : "Quest: Disconnected", birdReading);
         if (fieldView != null)
-            GUILayout.Label("J / L  Turn     I / K  Climb / Descend", birdReading);
+            GUILayout.Label("Camera flight | Arms out to calibrate", birdReading);
         if (preview != null)
         {
             GUILayout.Label($"Wingbeats   {preview.Intensity * 3.5f:0.0} / s", birdReading);
