@@ -180,6 +180,8 @@ public sealed class FlightComfortUI : MonoBehaviour
                 origin.transform.SetLocalPositionAndRotation(new Vector3(-0.22f, 1.18f, 1.03f), Quaternion.identity);
                 origin.CameraFloorOffsetObject.transform.localPosition = Vector3.zero;
             }
+            // The farm bird camera renders directly to the Game view.
+            if (farmHud) fieldView.birdCamera.targetTexture = null;
             SetDesktopPilotView(false);
         }
 
@@ -212,7 +214,7 @@ public sealed class FlightComfortUI : MonoBehaviour
         pilotCanvas.enabled = active;
         if (fieldView != null) fieldView.SetDesktopPilot(active);
         if (active) ShowNetworkDetails = false;
-        if (birdDesktopCanvas != null) birdDesktopCanvas.enabled = !active;
+        if (birdDesktopCanvas != null) birdDesktopCanvas.enabled = !active && fieldView == null;
     }
 
     private void LateUpdate()
