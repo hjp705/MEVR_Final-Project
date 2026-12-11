@@ -395,11 +395,12 @@ public sealed class FlightComfortUI : MonoBehaviour
 
     private void DrawFarmStartup(float scale)
     {
-        var rect = new Rect(Screen.width / scale * 0.5f - 220, Screen.height / scale * 0.5f - 110, 440, 220);
+        bool crashed = farmSession.State != FarmFlightSession.Phase.Waiting;
+        float height = crashed ? 220f : 250f;
+        var rect = new Rect(Screen.width / scale * 0.5f - 220, Screen.height / scale * 0.5f - height * 0.5f, 440, height);
         DrawBirdCard(rect, new Color(1f, 0.96f, 0.90f, 0.98f));
         GUILayout.BeginArea(new Rect(rect.x + 24, rect.y + 15, rect.width - 48, rect.height - 30));
         GUILayout.Label(farmSession.ArduinoButtonStatus, birdReading);
-        bool crashed = farmSession.State != FarmFlightSession.Phase.Waiting;
         GUILayout.Label(crashed ? "Aircraft crashed" : "Farm flight setup", birdHeading);
         if (farmSession.State == FarmFlightSession.Phase.Recovering)
             GUILayout.Label("Release the button and center the throttle to fly again.", birdReading);
@@ -413,6 +414,9 @@ public sealed class FlightComfortUI : MonoBehaviour
                 farmSession.ConfirmBird();
             if (farmSession.PilotReady && farmSession.BirdReady)
                 GUILayout.Label(farmSession.ThrottleCentered ? "Release the Arduino button to start." : "Return the left stick to center to start.", birdReading);
+            GUILayout.Space(8);
+            if (GUILayout.Button("Maintenance: Start now", birdButton))
+                farmSession.StartMaintenanceRound();
         }
         GUILayout.EndArea();
     }

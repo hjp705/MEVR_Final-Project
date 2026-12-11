@@ -60,6 +60,20 @@ public sealed class FarmFlightSession : MonoBehaviour
             BirdReady = true;
     }
 
+    public void StartMaintenanceRound()
+    {
+        if (NetworkConnection.IsQuestClient || State != Phase.Waiting || !pilot || !body) return;
+
+        PilotReady = BirdReady = true;
+        StartRound();
+    }
+
+    private void StartRound()
+    {
+        ReleaseAircraft();
+        if (bird) bird.enabled = true;
+    }
+
     private void Update()
     {
         if (!pilot) return;
@@ -81,10 +95,7 @@ public sealed class FarmFlightSession : MonoBehaviour
             if (!connected) PilotReady = false;
             if (confirm) PilotReady = true;
             if (PilotReady && BirdReady && ThrottleCentered && !pressed)
-            {
-                ReleaseAircraft();
-                if (bird) bird.enabled = true;
-            }
+                StartRound();
         }
         else if (State == Phase.BirdWonLanded && confirm)
         {
