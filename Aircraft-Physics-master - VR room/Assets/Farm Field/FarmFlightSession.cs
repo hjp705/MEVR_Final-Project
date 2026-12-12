@@ -27,9 +27,11 @@ public sealed class FarmFlightSession : MonoBehaviour
     private Vector3 previousBirdLocal;
     private bool hasBirdSample;
 
+    // Match the airframe visual scale in the farm scene. Aircraft physics use the original root scale.
+    private const float AirframeVisualScale = 1.3f;
     // Proxies for the visible drone fuselage and wing, expanded by the bird's body radius.
-    private static readonly Bounds FuselageHitZone = new Bounds(new Vector3(0, 0.66f, 0.17f), new Vector3(1.47f, 1.35f, 5.3f));
-    private static readonly Bounds WingHitZone = new Bounds(new Vector3(0, 0.73f, 0.04f), new Vector3(5.35f, 0.92f, 2.0f));
+    private static readonly Bounds FuselageHitZone = new Bounds(new Vector3(0, 0.66f, 0.17f) * AirframeVisualScale, new Vector3(1.47f, 1.35f, 5.3f) * AirframeVisualScale);
+    private static readonly Bounds WingHitZone = new Bounds(new Vector3(0, 0.73f, 0.04f) * AirframeVisualScale, new Vector3(5.35f, 0.92f, 2.0f) * AirframeVisualScale);
     private bool settling;
     private bool ridgeCrash;
     private WheelCollider[] wheels;
@@ -60,6 +62,20 @@ public sealed class FarmFlightSession : MonoBehaviour
             BirdReady = true;
     }
 
+    public void StartMaintenanceRound()
+    {
+        if (NetworkConnection.IsQuestClient || State != Phase.Waiting || !pilot || !body) return;
+
+        PilotReady = BirdReady = true;
+        StartRound();
+    }
+
+    private void StartRound()
+    {
+        ReleaseAircraft();
+        if (bird) bird.enabled = true;
+    }
+
     private void Update()
     {
         if (!pilot) return;
@@ -81,10 +97,7 @@ public sealed class FarmFlightSession : MonoBehaviour
             if (!connected) PilotReady = false;
             if (confirm) PilotReady = true;
             if (PilotReady && BirdReady && ThrottleCentered && !pressed)
-            {
-                ReleaseAircraft();
-                if (bird) bird.enabled = true;
-            }
+                StartRound();
         }
         else if (State == Phase.BirdWonLanded && confirm)
         {
