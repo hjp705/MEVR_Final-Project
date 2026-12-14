@@ -36,10 +36,21 @@ public sealed class FlightComfortUI : MonoBehaviour
     private FieldOperatorView fieldView;
     private FarmFlightSession farmSession;
     private RectTransform farmNotice;
+    private RectTransform questVictoryShade;
+    private const float TimerOpacity = 0.58f;
+    private const float VictoryPanelOpacity = 0.84f;
+    private static readonly Color VictoryShade = new Color(0f, 0f, 0f, 0.62f);
+    private static readonly Color VictoryPanel = new Color(1f, 0.90f, 0.23f, VictoryPanelOpacity);
+    private static readonly Color VictoryText = new Color(0.17f, 0.12f, 0.025f);
+    private GUIStyle roundTimerStyle;
+    private static readonly Color CountdownRed = new Color(1f, 0.24f, 0.24f);
     private Text farmNoticeText;
     private UnityEngine.UI.Image farmNoticeBackground;
     private float victoryShownAt = -1f;
     private GUIStyle victoryHeading;
+    private Texture2D victoryTrophy;
+    private RawImage questVictoryTrophy;
+    private GUIStyle victoryReading;
     private static readonly Color[] ConfettiColors =
     {
         new Color(0.98f, 0.34f, 0.39f), new Color(1f, 0.74f, 0.25f),
@@ -146,6 +157,7 @@ public sealed class FlightComfortUI : MonoBehaviour
         pilotCanvas = go.GetComponent<Canvas>();
         pilotCanvas.sortingOrder = 100;
         bool farmHud = fieldView != null;
+        if (farmHud) victoryTrophy = Resources.Load<Texture2D>("FarmVictoryTrophy");
         Vector2 panelSize = farmHud ? new Vector2(440, 222) : new Vector2(310, 156);
         if (quest)
         {
@@ -187,6 +199,10 @@ public sealed class FlightComfortUI : MonoBehaviour
 
         if (quest && farmSession)
         {
+            questVictoryShade = Box("Victory shade", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), VictoryShade);
+            // A head-locked world-space quad covers both eyes behind the HUD.
+            questVictoryShade.sizeDelta = new Vector2(12000f, 12000f);
+            questVictoryShade.gameObject.SetActive(false);
             farmNotice = Box("Flight session notice", root, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
                 new Color(ink.r, ink.g, ink.b, 0.96f));
             farmNoticeBackground = farmNotice.GetComponent<UnityEngine.UI.Image>();
@@ -194,6 +210,17 @@ public sealed class FlightComfortUI : MonoBehaviour
             farmNotice.anchoredPosition = new Vector2(0, -193);
             farmNoticeText = Label("Flight session", farmNotice, "", 24, Color.white, Vector2.zero,
                 Vector2.one, TextAnchor.MiddleCenter);
+            var trophyObject = new GameObject("Victory trophy", typeof(RectTransform), typeof(RawImage));
+            questVictoryTrophy = trophyObject.GetComponent<RawImage>();
+            var trophyRect = questVictoryTrophy.rectTransform;
+            trophyRect.SetParent(farmNotice, false);
+            trophyRect.anchorMin = trophyRect.anchorMax = new Vector2(0.5f, 1f);
+            trophyRect.anchoredPosition = new Vector2(0f, -50f);
+            trophyRect.sizeDelta = new Vector2(84f, 84f);
+            questVictoryTrophy.texture = victoryTrophy;
+            questVictoryTrophy.material = stereoHudMaterial;
+            questVictoryTrophy.raycastTarget = false;
+            trophyObject.SetActive(false);
         }
 
         var panel = Box("Instruments", root, Vector2.zero, Vector2.one, new Color(ink.r, ink.g, ink.b, 0.86f));
@@ -229,15 +256,32 @@ public sealed class FlightComfortUI : MonoBehaviour
         {
             bool hasState = connection != null && connection.HasRemoteFarmState;
             var phase = hasState ? connection.RemoteFarmPhase : FarmFlightSession.Phase.Waiting;
-            farmNotice.gameObject.SetActive(phase != FarmFlightSession.Phase.Flying);
+            float remaining = hasState ? connection.RemoteFarmRemainingSeconds : -1f;
+            bool showTimer = phase == FarmFlightSession.Phase.Flying && remaining >= 0f;
+            bool warning = showTimer && remaining <= 10f;
+            farmNotice.gameObject.SetActive(phase != FarmFlightSession.Phase.Flying || showTimer);
+            farmNoticeText.color = warning ? CountdownRed : Color.white;
+            farmNoticeText.rectTransform.localScale = Vector3.one * (warning ? CountdownPulse() : 1f);
             bool defeat = phase == FarmFlightSession.Phase.BirdWon || phase == FarmFlightSession.Phase.BirdWonLanded;
-            farmNoticeBackground.color = defeat ? new Color(0.53f, 0.045f, 0.065f, 0.98f)
-                : new Color(ink.r, ink.g, ink.b, 0.96f);
-            if (defeat)
+            bool result = defeat || phase == FarmFlightSession.Phase.AircraftWon;
+            questVictoryShade.gameObject.SetActive(result);
+            questVictoryTrophy.gameObject.SetActive(result && victoryTrophy != null);
+            farmNoticeText.rectTransform.offsetMax = new Vector2(-16f, result ? -92f : 0f);
+            if (result) farmNoticeText.color = VictoryText;
+            farmNotice.sizeDelta = result ? new Vector2(640f, 225f) : new Vector2(480f, 135f);
+            farmNotice.anchoredPosition = new Vector2(0f, result ? -225f : -193f);
+            farmNoticeText.fontSize = showTimer ? 38 : result ? 29 : 24;
+            farmNoticeBackground.color = result ? VictoryPanel
+                : new Color(ink.r, ink.g, ink.b, showTimer ? TimerOpacity : 0.96f);
+            if (showTimer)
+                farmNoticeText.text = FormatCountdown(remaining);
+            else if (phase == FarmFlightSession.Phase.AircraftWon)
+                farmNoticeText.text = "<size=46>AIRCRAFT WINS</size>\nTime is up. Press Arduino D2 for a new round.";
+            else if (defeat)
             {
                 farmNoticeText.text = phase == FarmFlightSession.Phase.BirdWon
-                    ? "!  AIRCRAFT DEFEAT\nBird strike - engine and controls lost"
-                    : "!  AIRCRAFT DEFEAT\nPress Arduino D2 for a new round";
+                    ? "<size=46>AIRCRAFT DEFEAT</size>\nBird strike - engine and controls lost"
+                    : "<size=46>AIRCRAFT DEFEAT</size>\nPress Arduino D2 for a new round";
             }
             else if (!hasState)
                 farmNoticeText.text = "Waiting for Windows host";
@@ -304,12 +348,26 @@ public sealed class FlightComfortUI : MonoBehaviour
         var oldMatrix = GUI.matrix;
         float scale = Mathf.Min(Screen.height / 900f, Screen.width / 700f);
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
-        if (farmSession && farmSession.State != FarmFlightSession.Phase.Flying)
+        if (farmSession && farmSession.State == FarmFlightSession.Phase.Flying)
+            DrawRoundTimer(scale);
+        else if (farmSession)
         {
             if (birdHeading == null) CreateBirdStyles();
             if (farmSession.State == FarmFlightSession.Phase.BirdWon ||
                 farmSession.State == FarmFlightSession.Phase.BirdWonLanded)
+            {
+                DrawVictoryShade(scale);
                 DrawBirdVictory(scale);
+                GUI.matrix = oldMatrix;
+                return;
+            }
+            else if (farmSession.State == FarmFlightSession.Phase.AircraftWon)
+            {
+                DrawVictoryShade(scale);
+                DrawVictoryCard(scale, false);
+                GUI.matrix = oldMatrix;
+                return;
+            }
             else
             {
                 victoryShownAt = -1f;
@@ -360,6 +418,58 @@ public sealed class FlightComfortUI : MonoBehaviour
         GUILayout.EndArea();
         GUI.matrix = oldMatrix;
     }
+    private static string FormatCountdown(float remaining)
+    {
+        int seconds = Mathf.CeilToInt(Mathf.Max(remaining, 0f));
+        return $"{seconds / 60:00}:{seconds % 60:00}";
+    }
+
+    private static float CountdownPulse() =>
+        1f + 0.22f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f * Mathf.PI));
+
+    private void DrawRoundTimer(float scale)
+    {
+        roundTimerStyle ??= new GUIStyle(GUI.skin.label)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontStyle = FontStyle.Bold
+        };
+        float remaining = farmSession.RemainingSeconds;
+        bool warning = remaining <= 10f;
+        roundTimerStyle.normal.textColor = warning ? CountdownRed : Color.white;
+        roundTimerStyle.fontSize = warning ? Mathf.RoundToInt(38f * CountdownPulse()) : 38;
+        var card = new Rect(Screen.width / scale * 0.5f - 72f, pilotCanvas.enabled ? 338f : 16f, 144f, 68f);
+        DrawBirdCard(card, new Color(ink.r, ink.g, ink.b, TimerOpacity));
+        GUI.Label(card, FormatCountdown(remaining), roundTimerStyle);
+    }
+
+    private static void DrawVictoryShade(float scale)
+    {
+        GUI.DrawTexture(new Rect(0f, 0f, Screen.width / scale, Screen.height / scale),
+            Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, VictoryShade, 0f, 0f);
+    }
+
+    private void DrawVictoryCard(float scale, bool birdWon)
+    {
+        if (victoryHeading == null)
+        {
+            victoryHeading = new GUIStyle(birdHeading) { fontSize = 52, alignment = TextAnchor.MiddleCenter };
+            victoryHeading.normal.textColor = VictoryText;
+            victoryReading = new GUIStyle(victoryHeading) { fontSize = 22, fontStyle = FontStyle.Normal };
+        }
+
+        var card = new Rect(Screen.width / scale * 0.5f - 270f, Screen.height / scale * 0.44f - 133f, 540f, 266f);
+        DrawBirdCard(card, VictoryPanel);
+        if (victoryTrophy)
+            GUI.DrawTexture(new Rect(card.center.x - 43f, card.y + 8f, 86f, 86f), victoryTrophy, ScaleMode.ScaleToFit);
+        GUI.Label(new Rect(card.x, card.y + 88f, card.width, 69f), birdWon ? "Bird wins" : "Aircraft wins", victoryHeading);
+        GUI.Label(new Rect(card.x, card.y + 165f, card.width, 30f),
+            birdWon ? "The bird hit the aircraft." : "Time is up. The aircraft avoided the bird.", victoryReading);
+        bool readyForRestart = !birdWon || farmSession.State == FarmFlightSession.Phase.BirdWonLanded;
+        GUI.Label(new Rect(card.x, card.y + 205f, card.width, 32f),
+            readyForRestart ? "Press Arduino D2 for a new round." : "Wait for the aircraft to come to rest.", victoryReading);
+    }
+
     private void DrawBirdVictory(float scale)
     {
         if (victoryShownAt < 0) victoryShownAt = Time.unscaledTime;
@@ -383,16 +493,7 @@ public sealed class FlightComfortUI : MonoBehaviour
             GUI.color = old;
         }
 
-        var card = new Rect(x - 212, y - 86, 424, 172);
-        DrawBirdCard(card, new Color(0.94f, 0.98f, 0.91f, 0.985f));
-        if (victoryHeading == null)
-            victoryHeading = new GUIStyle(birdHeading) { fontSize = 32, alignment = TextAnchor.MiddleCenter };
-        GUI.Label(new Rect(card.x, card.y + 18, card.width, 47), "Bird wins!", victoryHeading);
-        GUILayout.BeginArea(new Rect(card.x + 24, card.y + 72, card.width - 48, 88));
-        GUILayout.Label("Game over. The bird hit the aircraft.", birdReading);
-        GUILayout.Label(farmSession.State == FarmFlightSession.Phase.BirdWonLanded
-            ? "Press Arduino D2 to set up a new round." : "Wait for the aircraft to come to rest.", birdReading);
-        GUILayout.EndArea();
+        DrawVictoryCard(scale, true);
     }
 
     private void DrawFarmStartup(float scale)

@@ -34,6 +34,7 @@ public sealed class NetworkConnection : MonoBehaviour
     public bool HasRemoteFarmState => HasRemoteTelemetry && receivedFarmState;
     public FarmFlightSession.Phase RemoteFarmPhase { get; private set; }
     public byte RemoteFarmReady { get; private set; }
+    public float RemoteFarmRemainingSeconds { get; private set; } = -1f;
     public int RemoteFarmViewRevision { get; private set; }
     private int remoteSpawnRevision;
     private bool receivedFarmState;
@@ -235,6 +236,7 @@ public sealed class NetworkConnection : MonoBehaviour
                 writer.WriteValueSafe((byte)((farm.PilotReady ? 1 : 0) | (farm.BirdReady ? 2 : 0)));
                 writer.WriteValueSafe(farm.SpawnRevision);
                 writer.WriteValueSafe(farm.ViewRevision);
+                writer.WriteValueSafe(farm.RemainingSeconds);
             }
             foreach (var id in manager.ConnectedClientsIds)
                 if (id != NetworkManager.ServerClientId)
@@ -284,6 +286,12 @@ public sealed class NetworkConnection : MonoBehaviour
                 }
                 else
                     RemoteFarmViewRevision = 0;
+                RemoteFarmRemainingSeconds = -1f;
+                if (reader.TryBeginRead(sizeof(float)))
+                {
+                    reader.ReadValueSafe(out float remaining);
+                    RemoteFarmRemainingSeconds = remaining;
+                }
                 receivedFarmState = true;
             }
         }

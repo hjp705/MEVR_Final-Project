@@ -3,7 +3,10 @@ using UnityEngine;
 [DefaultExecutionOrder(100)]
 public sealed class FarmFlightSession : MonoBehaviour
 {
-    public enum Phase : byte { Waiting, Flying, Crashed, Recovering, BirdWon, BirdWonLanded }
+    public enum Phase : byte { Waiting, Flying, Crashed, Recovering, BirdWon, BirdWonLanded, AircraftWon }
+
+    public const float RoundDurationSeconds = 180f;
+    public float RemainingSeconds { get; private set; } = RoundDurationSeconds;
 
     public Phase State { get; private set; }
     public bool PilotReady { get; private set; }
@@ -72,6 +75,7 @@ public sealed class FarmFlightSession : MonoBehaviour
 
     private void StartRound()
     {
+        RemainingSeconds = RoundDurationSeconds;
         ReleaseAircraft();
         if (bird) bird.enabled = true;
     }
@@ -99,10 +103,21 @@ public sealed class FarmFlightSession : MonoBehaviour
             if (PilotReady && BirdReady && ThrottleCentered && !pressed)
                 StartRound();
         }
-        else if (State == Phase.BirdWonLanded && confirm)
+        else if (State == Phase.Flying && !settling)
+        {
+            RemainingSeconds = Mathf.Max(0f, RemainingSeconds - Time.deltaTime);
+            if (RemainingSeconds <= 0f)
+            {
+                State = Phase.AircraftWon;
+                if (bird) bird.enabled = false;
+                HoldAircraft();
+            }
+        }
+        else if ((State == Phase.BirdWonLanded || State == Phase.AircraftWon) && confirm)
         {
             ResetAircraftPose();
             if (bird) bird.transform.SetPositionAndRotation(birdSpawn, birdSpawnRotation);
+            RemainingSeconds = RoundDurationSeconds;
             PilotReady = BirdReady = false;
             State = Phase.Waiting;
         }
