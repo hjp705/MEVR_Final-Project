@@ -243,7 +243,7 @@ public sealed class ArduinoFlightInput : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!showDebugUI || NetworkConnection.IsQuestClient) return;
+        if (!showDebugUI || NetworkConnection.IsQuestClient || (FarmArcadeUI.DesktopActive && !FarmArcadeUI.DebugVisible)) return;
         GUILayout.BeginArea(new Rect(12, Screen.height - (expandDebugUI ? 410 : 190), 320, expandDebugUI ? 250 : 35), GUI.skin.box);
         if (GUILayout.Button(expandDebugUI ? "Hide RC controls" : "RC input / Keyboard / Calibration")) expandDebugUI = !expandDebugUI;
         if (expandDebugUI)

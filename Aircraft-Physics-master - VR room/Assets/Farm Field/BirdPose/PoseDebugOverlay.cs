@@ -40,24 +40,7 @@ namespace BirdPose
             }
 
             var rect = new Rect(10f, 10f, previewSize.x, previewSize.y);
-            Fill(rect, new Color(0f, 0f, 0f, 0.55f));
-
-            // skeleton
-            var J = tracker.Joints;
-            for (int b = 0; b < Kp.Bones.GetLength(0); b++)
-            {
-                int a = Kp.Bones[b, 0], c = Kp.Bones[b, 1];
-                if (!J[a].Valid || !J[c].Valid) continue;
-                DrawLine(ToRect(J[a].pos, rect, out _), ToRect(J[c].pos, rect, out _), 2f, new Color(1f, 1f, 1f, 0.5f));
-            }
-            for (int i = 0; i < Kp.Count; i++)
-            {
-                if (!J[i].Valid) continue;
-                Vector2 p = ToRect(J[i].pos, rect, out bool outside);
-                Color col = StateColor(J[i].state);
-                Fill(new Rect(p.x - 3f, p.y - 3f, 6f, 6f), col);
-                if (outside) Ring(p, 7f, col);
-            }
+            DrawSkeleton(rect);
 
             // text
             float y = rect.yMax + 6f;
@@ -77,6 +60,51 @@ namespace BirdPose
             }
 
             GUI.matrix = old;
+        }
+
+        public void DrawSkeleton(Rect rect)
+        {
+            if (tracker == null || Event.current.type != EventType.Repaint) return;
+            // Work in screen pixels. Rotating about an unscaled pivot under the arcade
+            // HUD matrix can otherwise send bones away from their joint positions.
+            Matrix4x4 previous = GUI.matrix;
+            Vector2 min = previous.MultiplyPoint3x4(rect.min);
+            Vector2 max = previous.MultiplyPoint3x4(rect.max);
+            var clip = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+            GUI.matrix = Matrix4x4.identity;
+            GUI.BeginGroup(clip);
+            try
+            {
+                DrawSkeletonContents(new Rect(0f, 0f, clip.width, clip.height));
+            }
+            finally
+            {
+                GUI.EndGroup();
+                GUI.matrix = previous;
+            }
+        }
+
+        private void DrawSkeletonContents(Rect rect)
+        {
+            Fill(rect, new Color(0f, 0f, 0f, 0.55f));
+
+            // skeleton
+            var J = tracker.Joints;
+            for (int b = 0; b < Kp.Bones.GetLength(0); b++)
+            {
+                int a = Kp.Bones[b, 0], c = Kp.Bones[b, 1];
+                if (!J[a].Valid || !J[c].Valid) continue;
+                DrawLine(ToRect(J[a].pos, rect, out _), ToRect(J[c].pos, rect, out _), 2f, new Color(1f, 1f, 1f, 0.5f));
+            }
+            for (int i = 0; i < Kp.Count; i++)
+            {
+                if (!J[i].Valid) continue;
+                Vector2 p = ToRect(J[i].pos, rect, out bool outside);
+                Color col = StateColor(J[i].state);
+                Fill(new Rect(p.x - 3f, p.y - 3f, 6f, 6f), col);
+                if (outside) Ring(p, 7f, col);
+            }
+
         }
 
         void Line(ref float y, string text)
