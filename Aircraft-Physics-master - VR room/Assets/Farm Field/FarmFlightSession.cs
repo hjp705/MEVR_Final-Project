@@ -115,11 +115,7 @@ public sealed class FarmFlightSession : MonoBehaviour
         }
         else if ((State == Phase.BirdWonLanded || State == Phase.AircraftWon) && confirm)
         {
-            ResetAircraftPose();
-            if (bird) bird.transform.SetPositionAndRotation(birdSpawn, birdSpawnRotation);
-            RemainingSeconds = RoundDurationSeconds;
-            PilotReady = BirdReady = false;
-            State = Phase.Waiting;
+            RestartCompletedRound();
         }
         else if (State == Phase.Crashed && confirm)
         {
@@ -131,6 +127,17 @@ public sealed class FarmFlightSession : MonoBehaviour
             ReleaseAircraft();
         }
 
+    }
+
+    public void RestartCompletedRound()
+    {
+        if (NetworkConnection.IsQuestClient || !body ||
+            (State != Phase.BirdWonLanded && State != Phase.AircraftWon)) return;
+        ResetAircraftPose();
+        if (bird) bird.transform.SetPositionAndRotation(birdSpawn, birdSpawnRotation);
+        RemainingSeconds = RoundDurationSeconds;
+        PilotReady = BirdReady = false;
+        State = Phase.Waiting;
     }
 
     private void ResetAircraftPose()

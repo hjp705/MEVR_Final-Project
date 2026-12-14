@@ -19,6 +19,32 @@ public sealed class FlightComfortUI : MonoBehaviour
     [SerializeField] private AirplaneController pilot;
     [SerializeField] private Shader stereoHudShader;
     private Canvas pilotCanvas;
+    private FarmArcadeUI arcade;
+    private Texture2D arcadeBird, arcadePilot;
+    private bool questDebug, questDebugPressed, questMotionPressed;
+    private bool questReducedMotion, questResultVisible;
+    private CanvasGroup questResultGroup;
+    private Animator questResultAnimator;
+    [SerializeField] private AudioClip arcadeClickSound, arcadeWinSound;
+
+    public void PlayArcadeSound(bool win)
+    {
+        var clip = win ? arcadeWinSound : arcadeClickSound;
+        if (!clip) return;
+        if (!TryGetComponent<AudioSource>(out var source))
+        {
+            source = gameObject.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 0f;
+        }
+        source.PlayOneShot(clip, PlayerPrefs.GetFloat("BirdStrike.SfxVolume", 1f));
+    }
+
+    public bool HasArcadeSounds => arcadeClickSound || arcadeWinSound;
+    public bool ArcadePilotView => pilotCanvas && pilotCanvas.enabled;
+
+    public void ToggleArcadeView() => SetDesktopPilotView(!ArcadePilotView);
+    public void ToggleArcadeNetwork() => ShowNetworkDetails = !ShowNetworkDetails;
     private Text throttleText, axisText, flightText, statusText;
     private RectTransform throttleFill;
     private Text pilotLocations;
@@ -75,6 +101,12 @@ public sealed class FlightComfortUI : MonoBehaviour
         if (useOpenSea) BuildEnvironment();
         farmSession = aircraft.GetComponent<FarmFlightSession>();
         BuildHUD();
+        if (!quest && fieldView && farmSession && pilotCanvas)
+        {
+            pilotCanvas.gameObject.AddComponent<CanvasGroup>().alpha = 0f;
+            arcade = gameObject.AddComponent<FarmArcadeUI>();
+            arcade.Bind(this, fieldView, farmSession, pilot, bird, aircraft);
+        }
     }
     private Material Flat(Color color)
     {
@@ -157,7 +189,12 @@ public sealed class FlightComfortUI : MonoBehaviour
         pilotCanvas = go.GetComponent<Canvas>();
         pilotCanvas.sortingOrder = 100;
         bool farmHud = fieldView != null;
-        if (farmHud) victoryTrophy = Resources.Load<Texture2D>("FarmVictoryTrophy");
+        if (farmHud)
+        {
+            victoryTrophy = Resources.Load<Texture2D>("FarmVictoryTrophy");
+            arcadeBird = Resources.Load<Texture2D>("ArcadeBird");
+            arcadePilot = Resources.Load<Texture2D>("ArcadePilot");
+        }
         Vector2 panelSize = farmHud ? new Vector2(440, 222) : new Vector2(310, 156);
         if (quest)
         {
@@ -203,9 +240,24 @@ public sealed class FlightComfortUI : MonoBehaviour
             // A head-locked world-space quad covers both eyes behind the HUD.
             questVictoryShade.sizeDelta = new Vector2(12000f, 12000f);
             questVictoryShade.gameObject.SetActive(false);
-            farmNotice = Box("Flight session notice", root, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
-                new Color(ink.r, ink.g, ink.b, 0.96f));
+            var panelPrefab = Resources.Load<GameObject>("ArcadeUI/Panel");
+            farmNotice = panelPrefab
+                ? Instantiate(panelPrefab, root, false).GetComponent<RectTransform>()
+                : Box("Flight session notice", root, new Vector2(0.5f, 0), new Vector2(0.5f, 0), FarmArcadeTheme.Panel);
+            farmNotice.name = "Flight session notice";
+            farmNotice.anchorMin = farmNotice.anchorMax = new Vector2(0.5f, 0f);
             farmNoticeBackground = farmNotice.GetComponent<UnityEngine.UI.Image>();
+            farmNoticeBackground.material = stereoHudMaterial;
+            questResultGroup = farmNotice.gameObject.AddComponent<CanvasGroup>();
+            var reveal = Resources.Load<RuntimeAnimatorController>("ArcadeUI/ResultReveal");
+            if (reveal)
+            {
+                questResultAnimator = farmNotice.gameObject.AddComponent<Animator>();
+                questResultAnimator.runtimeAnimatorController = reveal;
+                questResultAnimator.updateMode = AnimatorUpdateMode.UnscaledTime;
+                questResultAnimator.enabled = false;
+            }
+            questReducedMotion = PlayerPrefs.GetInt("BirdStrike.ReducedMotion", 0) != 0;
             farmNotice.sizeDelta = new Vector2(480, 135);
             farmNotice.anchoredPosition = new Vector2(0, -193);
             farmNoticeText = Label("Flight session", farmNotice, "", 24, Color.white, Vector2.zero,
@@ -223,7 +275,7 @@ public sealed class FlightComfortUI : MonoBehaviour
             trophyObject.SetActive(false);
         }
 
-        var panel = Box("Instruments", root, Vector2.zero, Vector2.one, new Color(ink.r, ink.g, ink.b, 0.86f));
+        var panel = Box("Instruments", root, Vector2.zero, Vector2.one, farmHud ? FarmArcadeTheme.Panel : new Color(ink.r, ink.g, ink.b, 0.86f));
         throttleText = Label("Throttle", panel, "", farmHud ? 25 : 18, mint, new Vector2(0, 0.77f), Vector2.one);
         var track = Box("Throttle Track", panel, new Vector2(0.05f, 0.745f), new Vector2(0.95f, 0.79f), new Color(0.2f, 0.33f, 0.37f));
         throttleFill = Box("Throttle Fill", track, Vector2.zero, Vector2.up, mint);
@@ -248,6 +300,22 @@ public sealed class FlightComfortUI : MonoBehaviour
     {
         if (pilotCanvas == null) return;
         if (!quest && Input.GetKeyDown(KeyCode.F2)) SetDesktopPilotView(!pilotCanvas.enabled);
+        if (quest && fieldView)
+        {
+            var right = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.RightHand);
+            bool pressed = right.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out bool a) && a;
+            if (pressed && !questDebugPressed) questDebug = !questDebug;
+            questDebugPressed = pressed;
+            var left = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.LeftHand);
+            bool motion = left.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out bool x) && x;
+            if (motion && !questMotionPressed)
+            {
+                questReducedMotion = !questReducedMotion;
+                PlayerPrefs.SetInt("BirdStrike.ReducedMotion", questReducedMotion ? 1 : 0);
+            }
+            questMotionPressed = motion;
+            axisText.enabled = pilotLocations.enabled = questDebug;
+        }
         if (Time.unscaledTime < nextSample) return;
         nextSample = Time.unscaledTime + 0.05f;
         var connection = NetworkConnection.Instance;
@@ -261,27 +329,41 @@ public sealed class FlightComfortUI : MonoBehaviour
             bool warning = showTimer && remaining <= 10f;
             farmNotice.gameObject.SetActive(phase != FarmFlightSession.Phase.Flying || showTimer);
             farmNoticeText.color = warning ? CountdownRed : Color.white;
-            farmNoticeText.rectTransform.localScale = Vector3.one * (warning ? CountdownPulse() : 1f);
+            farmNoticeText.rectTransform.localScale = Vector3.one * (warning && !questReducedMotion ? CountdownPulse() : 1f);
             bool defeat = phase == FarmFlightSession.Phase.BirdWon || phase == FarmFlightSession.Phase.BirdWonLanded;
             bool result = defeat || phase == FarmFlightSession.Phase.AircraftWon;
             questVictoryShade.gameObject.SetActive(result);
-            questVictoryTrophy.gameObject.SetActive(result && victoryTrophy != null);
+            if (result && !questResultVisible) PlayArcadeSound(true);
+            if (questResultAnimator && result && !questReducedMotion && !questResultVisible)
+            {
+                questResultAnimator.enabled = true;
+                questResultAnimator.Play("Reveal", 0, 0f);
+            }
+            else if (!result || questReducedMotion)
+            {
+                if (questResultAnimator) questResultAnimator.enabled = false;
+                questResultGroup.alpha = 1f;
+            }
+            questResultVisible = result;
+            questVictoryTrophy.texture = defeat ? arcadeBird : arcadePilot;
+            questVictoryTrophy.color = defeat ? FarmArcadeTheme.Bird : FarmArcadeTheme.Pilot;
+            questVictoryTrophy.gameObject.SetActive(result && questVictoryTrophy.texture != null);
             farmNoticeText.rectTransform.offsetMax = new Vector2(-16f, result ? -92f : 0f);
-            if (result) farmNoticeText.color = VictoryText;
+            if (result) farmNoticeText.color = defeat ? FarmArcadeTheme.Bird : FarmArcadeTheme.Pilot;
             farmNotice.sizeDelta = result ? new Vector2(640f, 225f) : new Vector2(480f, 135f);
             farmNotice.anchoredPosition = new Vector2(0f, result ? -225f : -193f);
             farmNoticeText.fontSize = showTimer ? 38 : result ? 29 : 24;
-            farmNoticeBackground.color = result ? VictoryPanel
+            farmNoticeBackground.color = result ? FarmArcadeTheme.Panel
                 : new Color(ink.r, ink.g, ink.b, showTimer ? TimerOpacity : 0.96f);
             if (showTimer)
                 farmNoticeText.text = FormatCountdown(remaining);
             else if (phase == FarmFlightSession.Phase.AircraftWon)
-                farmNoticeText.text = "<size=46>AIRCRAFT WINS</size>\nTime is up. Press Arduino D2 for a new round.";
+                farmNoticeText.text = "<size=46>PILOT WINS!</size>\nNot today, little bird. Press D2 for a new round.";
             else if (defeat)
             {
                 farmNoticeText.text = phase == FarmFlightSession.Phase.BirdWon
-                    ? "<size=46>AIRCRAFT DEFEAT</size>\nBird strike - engine and controls lost"
-                    : "<size=46>AIRCRAFT DEFEAT</size>\nPress Arduino D2 for a new round";
+                    ? "<size=46>BIRD WINS!</size>\nNature 1 — Technology 0."
+                    : "<size=46>BIRD WINS!</size>\nPress Arduino D2 for a new round";
             }
             else if (!hasState)
                 farmNoticeText.text = "Waiting for Windows host";
@@ -344,7 +426,7 @@ public sealed class FlightComfortUI : MonoBehaviour
 
     private void OnGUI()
     {
-        if (quest || pilotCanvas == null) return;
+        if (quest || pilotCanvas == null || arcade) return;
         var oldMatrix = GUI.matrix;
         float scale = Mathf.Min(Screen.height / 900f, Screen.width / 700f);
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
