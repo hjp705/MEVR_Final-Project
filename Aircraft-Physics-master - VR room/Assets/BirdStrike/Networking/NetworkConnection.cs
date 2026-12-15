@@ -35,6 +35,7 @@ public sealed class NetworkConnection : MonoBehaviour
     public FarmFlightSession.Phase RemoteFarmPhase { get; private set; }
     public byte RemoteFarmReady { get; private set; }
     public float RemoteFarmRemainingSeconds { get; private set; } = -1f;
+    public float RemoteFarmRecoverySeconds { get; private set; } = -1f;
     public int RemoteFarmViewRevision { get; private set; }
     private int remoteSpawnRevision;
     private bool receivedFarmState;
@@ -237,6 +238,7 @@ public sealed class NetworkConnection : MonoBehaviour
                 writer.WriteValueSafe(farm.SpawnRevision);
                 writer.WriteValueSafe(farm.ViewRevision);
                 writer.WriteValueSafe(farm.RemainingSeconds);
+                writer.WriteValueSafe(farm.RecoverySecondsLeft);
             }
             foreach (var id in manager.ConnectedClientsIds)
                 if (id != NetworkManager.ServerClientId)
@@ -291,6 +293,12 @@ public sealed class NetworkConnection : MonoBehaviour
                 {
                     reader.ReadValueSafe(out float remaining);
                     RemoteFarmRemainingSeconds = remaining;
+                }
+                RemoteFarmRecoverySeconds = -1f;
+                if (reader.TryBeginRead(sizeof(float)))
+                {
+                    reader.ReadValueSafe(out float recovery);
+                    RemoteFarmRecoverySeconds = recovery;
                 }
                 receivedFarmState = true;
             }

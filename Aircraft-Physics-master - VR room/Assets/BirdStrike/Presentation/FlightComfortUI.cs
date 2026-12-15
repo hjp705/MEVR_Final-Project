@@ -370,7 +370,12 @@ public sealed class FlightComfortUI : MonoBehaviour
             else if (phase == FarmFlightSession.Phase.Recovering)
                 farmNoticeText.text = "Aircraft returned to the runway. Release the button and center the throttle.";
             else if (phase == FarmFlightSession.Phase.Crashed)
-                farmNoticeText.text = "Aircraft crashed\nPress the Arduino button to return to the runway";
+            {
+                float recovery = connection.RemoteFarmRecoverySeconds;
+                string resume = recovery >= 0f
+                    ? $"Returning to the runway in {Mathf.CeilToInt(recovery)} s" : "Waiting for runway reset";
+                farmNoticeText.text = $"Aircraft crashed\n{resume}\nMatch timer paused";
+            }
             else
                 farmNoticeText.text = "Waiting for both players\n" +
                     ((connection.RemoteFarmReady & 1) != 0 ? "Pilot ready" : "Press the Arduino button") + "  |  " +
@@ -590,7 +595,7 @@ public sealed class FlightComfortUI : MonoBehaviour
         if (farmSession.State == FarmFlightSession.Phase.Recovering)
             GUILayout.Label("Release the button and center the throttle to fly again.", birdReading);
         else if (crashed)
-            GUILayout.Label("Press the Arduino button to return the aircraft to the runway.", birdReading);
+            GUILayout.Label($"Returning to the runway in {Mathf.CeilToInt(farmSession.RecoverySecondsLeft)} s. Match timer paused.", birdReading);
         else
         {
             GUILayout.Label(farmSession.PilotReady ? "Pilot: ready" : "Pilot: press the Arduino button", birdReading);

@@ -6,6 +6,11 @@ public sealed class FarmFlightSession : MonoBehaviour
     public enum Phase : byte { Waiting, Flying, Crashed, Recovering, BirdWon, BirdWonLanded, AircraftWon }
 
     public const float RoundDurationSeconds = 180f;
+    private const float CrashRecoverySeconds = 5f;
+    public float RecoverySecondsLeft => State == Phase.Crashed
+        ? Mathf.Max(0f, recoverAt - Time.time) : 0f;
+
+    private float recoverAt;
     public float RemainingSeconds { get; private set; } = RoundDurationSeconds;
 
     public Phase State { get; private set; }
@@ -117,13 +122,10 @@ public sealed class FarmFlightSession : MonoBehaviour
         {
             RestartCompletedRound();
         }
-        else if (State == Phase.Crashed && confirm)
+        else if (State == Phase.Crashed && RecoverySecondsLeft <= 0f)
         {
+            HoldAircraft();
             ResetAircraftPose();
-            State = Phase.Recovering;
-        }
-        else if (State == Phase.Recovering && ThrottleCentered && !pressed)
-        {
             ReleaseAircraft();
         }
 
@@ -190,7 +192,7 @@ public sealed class FarmFlightSession : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (!body || (State != Phase.Flying && State != Phase.BirdWon)) return;
+        if (!body || body.isKinematic || (State != Phase.Flying && State != Phase.BirdWon && State != Phase.Crashed)) return;
         if (body.position.y > spawn.y + 0.8f)
             airborne = true;
         if (!settling)
@@ -220,7 +222,7 @@ public sealed class FarmFlightSession : MonoBehaviour
             body.angularVelocity.sqrMagnitude < 0.36f;
         settledFor = supported && still ? settledFor + Time.fixedDeltaTime : 0f;
         if (settledFor < 0.65f) return;
-        State = State == Phase.BirdWon ? Phase.BirdWonLanded : Phase.Crashed;
+        if (State == Phase.BirdWon) State = Phase.BirdWonLanded;
         HoldAircraft();
     }
 
@@ -229,7 +231,7 @@ public sealed class FarmFlightSession : MonoBehaviour
 
     private void ObserveContact(Collision collision, bool entering)
     {
-        if (!body || (State != Phase.Flying && State != Phase.BirdWon)) return;
+        if (!body || (State != Phase.Flying && State != Phase.BirdWon && State != Phase.Crashed)) return;
         bool groundContact = false;
         for (int i = 0; i < collision.contactCount; i++)
         {
@@ -248,7 +250,8 @@ public sealed class FarmFlightSession : MonoBehaviour
 
     private void BeginImpact(bool mountain)
     {
-
+        State = Phase.Crashed;
+        recoverAt = Time.time + CrashRecoverySeconds;
         settling = true;
         ridgeCrash = mountain;
         // Remove pilot thrust, then let the airframe finish bouncing and sliding.
