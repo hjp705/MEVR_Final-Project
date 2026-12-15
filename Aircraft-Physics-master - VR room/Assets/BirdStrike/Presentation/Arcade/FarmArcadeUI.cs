@@ -264,12 +264,13 @@ public sealed class FarmArcadeUI : MonoBehaviour
         FarmArcadeTheme.Fill(card, FarmArcadeTheme.Panel, 24);
         float x = card.x + 32, y = card.y + 25;
         bool waiting = session.State == FarmFlightSession.Phase.Waiting;
-        theme.Label(new Rect(x, y, 645, 70), waiting ? "READY TO FLY?" : "RETURN TO THE RUNWAY",
+        theme.Label(new Rect(x, y, 645, 70), waiting ? "READY TO FLY?" : "AIRCRAFT CRASHED",
             45, FarmArcadeTheme.Text, true);
         if (!waiting)
         {
-            theme.Label(new Rect(x, y + 92, 645, 60), session.State == FarmFlightSession.Phase.Recovering
-                ? "Release D2 and center the throttle." : "Press Arduino D2 to reset the aircraft.", 25, FarmArcadeTheme.Text);
+            theme.Label(new Rect(x, y + 92, 645, 60),
+                $"Returning to the runway in {Mathf.CeilToInt(session.RecoverySecondsLeft)} s", 28, FarmArcadeTheme.Text);
+            theme.Label(new Rect(x, y + 155, 645, 45), "MATCH TIMER PAUSED", 24, FarmArcadeTheme.Warning, true);
             return;
         }
         theme.Label(new Rect(x, y + 84, 645, 36), session.PilotReady ? "PILOT READY" : "PILOT   ·   Press Arduino D2",
