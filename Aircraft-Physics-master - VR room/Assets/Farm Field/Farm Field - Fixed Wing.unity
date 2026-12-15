@@ -23952,7 +23952,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c49b124410ef4a92928af5977a195b76, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+<<<<<<< Updated upstream
   hostIP: 172.20.10.13
+=======
+  hostIP: 192.168.0.92
+>>>>>>> Stashed changes
   port: 7777
   snapshotsPerSecond: 30
   retryDelay: 3
@@ -24009,6 +24013,8 @@ MonoBehaviour:
   birdDesktopCanvas: {fileID: 21000000012}
   pilot: {fileID: 2066979582}
   stereoHudShader: {fileID: 4800000, guid: 463ed27bc4ac4bd1bab1dd4d726a1f60, type: 3}
+  arcadeClickSound: {fileID: 0}
+  arcadeWinSound: {fileID: 0}
 --- !u!114 &23000000003
 MonoBehaviour:
   m_ObjectHideFlags: 0
