@@ -15,6 +15,12 @@
 - **YOLO 小鳥**：鏡頭認得你的動作。你歪身、張手、拍手臂，小鳥就跟著飛。
 - **樹莓派雷達**：有接上雷達時，樹莓派會收到飛機在小鳥哪一邊、離多遠、高多少。
 
+## 遊戲實機展示
+
+看看玩家如何用身體操控小鳥，以及小鳥在農田上空的飛行畫面（約 2 分 8 秒）。
+
+[觀看 Bird Strike｜體感小鳥與農田空中追逐（MP4）](media/bird-strike-gameplay-demo.mp4)
+
 ## 先準備好
 
 1. 把 **Arduino 搖桿**用 USB 插到 Windows 電腦。接線或上傳程式請看 [Arduino 說明](<Aircraft-Physics-master - VR room/Arduino/README.md>)。
