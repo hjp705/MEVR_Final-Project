@@ -18,8 +18,9 @@
 ## 遊戲實機展示
 
 看看玩家如何用身體操控小鳥，以及小鳥在農田上空的飛行畫面（約 2 分 8 秒）。
+https://github.com/user-attachments/assets/57409329-a1ae-45d6-a6ff-26520e2d043f
 
-[觀看 Bird Strike｜體感小鳥與農田空中追逐（MP4）](media/bird-strike-gameplay-demo.mp4)
+
 
 ## 先準備好
 
